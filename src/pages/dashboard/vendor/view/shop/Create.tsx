@@ -250,9 +250,28 @@ function durationInputValue(value: unknown): string {
   return Number.isInteger(n) && n >= 1 ? String(n) : '';
 }
 
+/** Blank duration is stored as null. A filled value is a whole number of months. */
+function durationPayloadValue(value: string | undefined): number | null {
+  const trimmed = (value ?? '').trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  return Number.isInteger(n) && n >= 1 ? n : null;
+}
+
 /** Field groups validated before advancing each step (aligned with `steps` order). */
 const SHOP_STEP_VALIDATION_FIELDS: string[][] = [
-  ['name', 'description', 'logo', 'badges'],
+  [
+    'name',
+    'owner_name',
+    'owner_phone',
+    'commercial_register',
+    'contract_date',
+    'contract_number',
+    'contract_duration_months',
+    'description',
+    'logo',
+    'badges',
+  ],
   ['address', 'lat', 'lng'],
   ['phone', 'mobile', 'email'],
   ['working_hours'],
@@ -399,7 +418,7 @@ export default function CreatePage() {
         ? 'restaurant'
         : 'store',
     payment_methods: [],
-    pricing_tier: 'medium',
+    pricing_tier: undefined,
     is_recommended: false,
     is_default: false,
     min_order_amount: '',
@@ -470,6 +489,12 @@ export default function CreatePage() {
       const mainCategoryIds = new Set(categoryOptions.map((option) => Number(option.value)));
       const payload = {
         ...(isEditMode && typeof vendorId === 'number' && vendorId > 0 ? { vendor_id: vendorId } : {}),
+        owner_name: data.owner_name?.trim() ?? '',
+        owner_phone: data.owner_phone?.trim() ?? '',
+        commercial_register: data.commercial_register?.trim() ?? '',
+        contract_date: data.contract_date?.trim() ?? '',
+        contract_number: data.contract_number?.trim() ?? '',
+        contract_duration_months: durationPayloadValue(data.contract_duration_months),
         logo:
           data.logo instanceof File ? await compressImage(data.logo) : undefined,
         name: {
@@ -729,6 +754,104 @@ export default function CreatePage() {
                 }
                 className="transition-all duration-200"
               />
+            </Box>
+          </Box>
+
+          <Box className="space-y-4">
+            <Typography variant="overline" className="text-primary/90 font-semibold tracking-wider">
+              {t('form.shopOwnerSection')}
+            </Typography>
+            <Box className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Box className="group">
+                <Box className="flex items-center gap-2.5 mb-3">
+                  <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                    <Iconify icon="solar:user-rounded-bold" className="text-primary" width={16} height={16} />
+                  </Box>
+                  <Typography variant="subtitle2" className="font-semibold text-foreground">
+                    {t('form.vendorOwnerNameField')}
+                  </Typography>
+                </Box>
+                <RHFTextField
+                  name="owner_name"
+                  placeholder={t('form.vendorOwnerNameField')}
+                />
+              </Box>
+              <Box className="group">
+                <Box className="flex items-center gap-2.5 mb-3">
+                  <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                    <Iconify icon="solar:phone-bold" className="text-primary" width={16} height={16} />
+                  </Box>
+                  <Typography variant="subtitle2" className="font-semibold text-foreground">
+                    {t('form.vendorOwnerPhoneField')}
+                  </Typography>
+                </Box>
+                <RHFTextField
+                  name="owner_phone"
+                  placeholder={t('form.ownerPhonePlaceholder')}
+                />
+              </Box>
+              <Box className="group">
+                <Box className="flex items-center gap-2.5 mb-3">
+                  <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                    <Iconify icon="solar:file-text-bold" className="text-primary" width={16} height={16} />
+                  </Box>
+                  <Typography variant="subtitle2" className="font-semibold text-foreground">
+                    {t('form.vendorCommercialRegisterField')}
+                  </Typography>
+                </Box>
+                <RHFTextField
+                  name="commercial_register"
+                  placeholder={t('form.commercialRegisterPlaceholder')}
+                />
+              </Box>
+            </Box>
+          </Box>
+
+          <Box className="space-y-4">
+            <Typography variant="overline" className="text-primary/90 font-semibold tracking-wider">
+              {t('form.shopContractSection')}
+            </Typography>
+            <Box className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Box className="group">
+                <Box className="flex items-center gap-2.5 mb-3">
+                  <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                    <Iconify icon="solar:bill-list-bold" className="text-primary" width={16} height={16} />
+                  </Box>
+                  <Typography variant="subtitle2" className="font-semibold text-foreground">
+                    {t('form.vendorContractNumberField')}
+                  </Typography>
+                </Box>
+                <RHFTextField
+                  name="contract_number"
+                  placeholder={t('form.contractNumberPlaceholder')}
+                />
+              </Box>
+              <Box className="group">
+                <Box className="flex items-center gap-2.5 mb-3">
+                  <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                    <Iconify icon="solar:calendar-date-bold" className="text-primary" width={16} height={16} />
+                  </Box>
+                  <Typography variant="subtitle2" className="font-semibold text-foreground">
+                    {t('form.vendorContractDateField')}
+                  </Typography>
+                </Box>
+                <RHFTextField name="contract_date" type="date" />
+              </Box>
+              <Box className="group">
+                <Box className="flex items-center gap-2.5 mb-3">
+                  <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                    <Iconify icon="solar:clock-circle-bold" className="text-primary" width={16} height={16} />
+                  </Box>
+                  <Typography variant="subtitle2" className="font-semibold text-foreground">
+                    {t('form.vendorContractDurationMonthsField')}
+                  </Typography>
+                </Box>
+                <RHFTextField
+                  name="contract_duration_months"
+                  type="number"
+                  placeholder={t('form.contractDurationPlaceholder')}
+                />
+              </Box>
             </Box>
           </Box>
 

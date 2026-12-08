@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useParams, useNavigate } from 'react-router';
 import { Iconify } from '@/shared/components/iconify';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm, Controller, type Resolver } from 'react-hook-form';
 import {
   VendorSchema,
   type VendorFormValues,
@@ -74,12 +74,12 @@ export default function CreatePage() {
     commercial_register: '',
     contract_date: '',
     contract_number: '',
-    contract_duration_months: 12,
+    contract_duration_months: undefined,
     is_active: true,
   };
 
   const methods = useForm<VendorFormValues>({
-    resolver: zodResolver(VendorSchema),
+    resolver: zodResolver(VendorSchema) as Resolver<VendorFormValues>,
     defaultValues,
   });
 
@@ -97,7 +97,7 @@ export default function CreatePage() {
         vendorData.commercial_register_number?.trim() ||
         '';
 
-      const toNumber = (v: unknown, fallback: number) => {
+      const toNumber = (v: unknown, fallback: number | undefined) => {
         if (v === null || v === undefined || v === '') return fallback;
         const n = typeof v === 'number' ? v : Number.parseFloat(String(v));
         return Number.isFinite(n) ? n : fallback;
@@ -110,7 +110,7 @@ export default function CreatePage() {
         commercial_register: commercialRegister,
         contract_date: vendorData.contract_date ?? '',
         contract_number: vendorData.contract_number ?? '',
-        contract_duration_months: toNumber(vendorData.contract_duration_months, 12),
+        contract_duration_months: toNumber(vendorData.contract_duration_months, undefined),
         is_active: vendorData.is_active,
       });
     }
@@ -129,7 +129,7 @@ export default function CreatePage() {
           commercial_register: data.commercial_register.trim(),
           contract_date: data.contract_date,
           contract_number: data.contract_number,
-          contract_duration_months: data.contract_duration_months,
+          contract_duration_months: data.contract_duration_months ?? null,
           ...commissionPayloadForVendorApi(vendorData, isEditMode),
           is_active: data.is_active,
         };
@@ -191,14 +191,14 @@ export default function CreatePage() {
                 <Iconify icon="solar:case-minimalistic-bold" className="text-primary" width={16} />
                 {t('form.vendorStoreNameEnField')}
               </Typography>
-              <RHFTextField name="name.en" placeholder={t('form.storeNameEn')} helperText={t('form.storeNameEnHelper')} />
+              <RHFTextField name="name.en" placeholder={t('form.nameEn')} />
             </Box>
             <Box className="group">
               <Typography variant="subtitle2" className="mb-2 font-semibold text-foreground flex items-center gap-1.5">
                 <Iconify icon="solar:case-minimalistic-bold" className="text-primary" width={16} />
                 {t('form.vendorStoreNameArField')}
               </Typography>
-              <RHFTextField name="name.ar" placeholder={t('form.storeNameAr')} helperText={t('form.storeNameArHelper')} dir="rtl" />
+              <RHFTextField name="name.ar" placeholder={t('form.nameAr')} dir="rtl" />
             </Box>
           </Box>
         </Box>
@@ -219,21 +219,21 @@ export default function CreatePage() {
                 <Iconify icon="solar:user-rounded-bold" className="text-violet-500" width={16} />
                 {t('form.vendorOwnerNameField')}
               </Typography>
-              <RHFTextField name="owner_name" placeholder={t('form.ownerNamePlaceholder')} helperText={t('form.ownerNameHelper')} />
+              <RHFTextField name="owner_name" placeholder={t('form.vendorOwnerNameField')} />
             </Box>
             <Box className="group">
               <Typography variant="subtitle2" className="mb-2 font-semibold text-foreground flex items-center gap-1.5">
                 <Iconify icon="solar:phone-bold" className="text-violet-500" width={16} />
                 {t('form.vendorOwnerPhoneField')}
               </Typography>
-              <RHFTextField name="owner_phone" placeholder={t('form.ownerPhonePlaceholder')} helperText={t('form.ownerPhoneHelper')} />
+              <RHFTextField name="owner_phone" placeholder={t('form.vendorOwnerPhoneField')} />
             </Box>
             <Box className="group">
               <Typography variant="subtitle2" className="mb-2 font-semibold text-foreground flex items-center gap-1.5">
                 <Iconify icon="solar:file-text-bold" className="text-violet-500" width={16} />
                 {t('form.vendorCommercialRegisterField')}
               </Typography>
-              <RHFTextField name="commercial_register" placeholder={t('form.commercialRegisterPlaceholder')} helperText={t('form.commercialRegisterHelper')} />
+              <RHFTextField name="commercial_register" placeholder={t('form.vendorCommercialRegisterField')} />
             </Box>
           </Box>
         </Box>
@@ -254,21 +254,21 @@ export default function CreatePage() {
                 <Iconify icon="solar:bill-list-bold" className="text-amber-500" width={16} />
                 {t('form.vendorContractNumberField')}
               </Typography>
-              <RHFTextField name="contract_number" placeholder={t('form.contractNumberPlaceholder')} helperText={t('form.contractNumberHelper')} />
+              <RHFTextField name="contract_number" placeholder={t('form.vendorContractNumberField')} />
             </Box>
             <Box className="group">
               <Typography variant="subtitle2" className="mb-2 font-semibold text-foreground flex items-center gap-1.5">
                 <Iconify icon="solar:calendar-date-bold" className="text-amber-500" width={16} />
                 {t('form.vendorContractDateField')}
               </Typography>
-              <RHFTextField name="contract_date" type="date" helperText={t('form.contractDateHelper')} />
+              <RHFTextField name="contract_date" type="date" />
             </Box>
             <Box className="group">
               <Typography variant="subtitle2" className="mb-2 font-semibold text-foreground flex items-center gap-1.5">
                 <Iconify icon="solar:clock-circle-bold" className="text-amber-500" width={16} />
                 {t('form.vendorContractDurationMonthsField')}
               </Typography>
-              <RHFTextField name="contract_duration_months" type="number" placeholder={t('form.contractDurationPlaceholder')} helperText={t('form.contractDurationHelper')} />
+              <RHFTextField name="contract_duration_months" type="number" placeholder={t('form.vendorContractDurationMonthsField')} />
             </Box>
           </Box>
         </Box>

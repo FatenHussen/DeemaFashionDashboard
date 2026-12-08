@@ -37,7 +37,7 @@ const buildFormDataPayload = (data: ShopCreateUpdatePayload): FormData => {
   formData.append('mobile', data.mobile);
   formData.append('email', data.email);
   formData.append('is_active', data.is_active ? '1' : '0');
-  formData.append('area_id', String(data.area_id));
+  formData.append('area_id', data.area_id > 0 ? String(data.area_id) : '');
   data.service_ids.forEach((s, i) => formData.append(`service_ids[${i}][id]`, String(s.id)));
   Object.entries(data.working_hours || {}).forEach(([day, schedule]) => {
     if (schedule && typeof schedule === 'object') {
@@ -59,7 +59,9 @@ const buildFormDataPayload = (data: ShopCreateUpdatePayload): FormData => {
   (data.payment_methods ?? []).forEach((m) => {
     formData.append('payment_methods[]', m);
   });
-  formData.append('pricing_tier', data.pricing_tier);
+  if (data.pricing_tier) {
+    formData.append('pricing_tier', data.pricing_tier);
+  }
   formData.append('is_recommended', data.is_recommended ? '1' : '0');
   (data.category_ids ?? []).forEach((cid) => {
     formData.append('category_ids[]', String(cid));

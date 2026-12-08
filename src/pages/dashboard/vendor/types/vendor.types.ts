@@ -56,7 +56,8 @@ export interface VendorCreateUpdatePayload {
   commercial_register: string;
   contract_date: string;
   contract_number: string;
-  contract_duration_months: number;
+  /** `null` when the admin leaves the duration empty. */
+  contract_duration_months: number | null;
   commission_type: 'percentage' | 'fixed';
   settlement_cycle: 'weekly' | 'monthly';
   commission_rate?: number;

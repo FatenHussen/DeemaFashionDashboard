@@ -116,7 +116,6 @@ function CopyableValue({
 
 export type OrderLineItemCardProps = {
   item: OrderDetailItem;
-  index: number;
   t: TFunction<'table'>;
   statusTone: Record<OrderStatus, string>;
   getStatusLabel: (statusRaw: string) => string;
@@ -129,7 +128,6 @@ const selectClassName =
 
 export function OrderLineItemCard({
   item,
-  index,
   t,
   statusTone,
   getStatusLabel,
@@ -185,21 +183,18 @@ export function OrderLineItemCard({
   return (
     <article className="border-b border-border py-3.5 last:border-b-0">
       <div className="flex items-start gap-3.5">
-        <div className="relative shrink-0">
+        <div className="shrink-0">
           {imgSrc ? (
             <img
               src={imgSrc}
               alt=""
-              className="h-14 w-14 rounded-xl object-cover ring-1 ring-border/70"
+              className="h-16 w-16 rounded-lg object-cover ring-1 ring-border/70"
             />
           ) : (
-            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-muted/70 text-muted-foreground ring-1 ring-border/70">
+            <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground ring-1 ring-border/70">
               <Iconify icon="solar:gallery-minimalistic-bold" width={20} />
             </div>
           )}
-          <span className="absolute -start-1.5 -top-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-semibold tabular-nums text-background shadow-sm">
-            {index + 1}
-          </span>
         </div>
 
         <div className="min-w-0 flex-1">
@@ -216,9 +211,7 @@ export function OrderLineItemCard({
             </div>
 
             <div className="ms-auto text-end">
-              <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                {t('orders.itemLineTotalLabel')}
-              </div>
+              <div className="text-xs text-muted-foreground">{t('orders.itemLineTotalLabel')}</div>
               <div className="mt-0.5 text-base font-semibold tabular-nums tracking-tight text-foreground">
                 {lineTotal}
               </div>

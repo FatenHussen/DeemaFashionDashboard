@@ -26,12 +26,6 @@ function isValidShopMobile(value: string) {
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
 const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
 
-const bilingualSchema = (arMsg: string, enMsg: string) =>
-  zod.object({
-    ar: zod.string().min(1, { message: arMsg }),
-    en: zod.string().min(1, { message: enMsg }),
-  });
-
 const optionalBilingualSchema = () =>
   zod.object({
     ar: zod.string().optional().default(''),
@@ -99,7 +93,7 @@ export const ShopSchema = zod.object({
       return ACCEPTED_IMAGE_TYPES.includes(file.type);
     }, t('shop.logoFormat')),
   name: optionalBilingualSchema(),
-  description: bilingualSchema(t('shop.descriptionArRequired'), t('shop.descriptionEnRequired')),
+  description: optionalBilingualSchema(),
   address: optionalBilingualSchema(),
   lat: zod.preprocess(
     (v) =>
@@ -131,7 +125,7 @@ export const ShopSchema = zod.object({
   /** UI only; API receives `is_restaurant` (true when restaurant). */
   shop_type: zod.enum(['restaurant', 'service_provider', 'store']),
   payment_methods: zod.array(zod.enum(['cash', 'online'])).default([]),
-  pricing_tier: zod.enum(['cheap', 'medium', 'expensive']),
+  pricing_tier: zod.enum(['cheap', 'medium', 'expensive']).optional(),
   is_recommended: zod.boolean(),
   category_ids: zod.array(zod.coerce.number().min(1)).default([]),
   /** Platform Deema Fashion shop. Limits are edited from delivery settings. */

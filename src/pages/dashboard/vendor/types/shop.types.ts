@@ -233,7 +233,8 @@ export interface ShopCreateUpdatePayload {
   badges?: number[];
   is_restaurant: boolean;
   payment_methods: ShopPaymentMethod[];
-  pricing_tier: ShopPriceLevel;
+  /** Omitted when the admin leaves the price level empty. */
+  pricing_tier?: ShopPriceLevel;
   is_recommended: boolean;
   category_ids?: number[];
   /** Omitted for the platform shop and service providers. `null` clears the value. */

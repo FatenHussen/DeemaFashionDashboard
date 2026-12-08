@@ -20,9 +20,18 @@ interface MapPickerProps {
 
 type NominatimHit = { lat: string; lon: string; display_name: string };
 
-const VOYAGER_TILES = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const OSM_TILES = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+
+/** Form defaults use 0,0 before a point is chosen. That is the ocean, not a shop. */
+function placedPoint(lat: string, lng: string): [number, number] | null {
+  const numLat = parseFloat(lat);
+  const numLng = parseFloat(lng);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return null;
+  if (numLat === 0 && numLng === 0) return null;
+  return [numLat, numLng];
+}
 
 // Fix default marker icon for Leaflet
 const defaultIcon = L.icon({
@@ -47,6 +56,10 @@ export function MapPicker({ lat, lng, onChange, height = '300px', className = ''
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const latRef = useRef(lat);
+  const lngRef = useRef(lng);
+  latRef.current = lat;
+  lngRef.current = lng;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -57,30 +70,31 @@ export function MapPicker({ lat, lng, onChange, height = '300px', className = ''
   const initMap = useCallback(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const initialLat = lat ? parseFloat(lat) : MAP_DEFAULT_CENTER[0];
-    const initialLng = lng ? parseFloat(lng) : MAP_DEFAULT_CENTER[1];
-    const center: [number, number] = [
-      Number.isNaN(initialLat) ? MAP_DEFAULT_CENTER[0] : initialLat,
-      Number.isNaN(initialLng) ? MAP_DEFAULT_CENTER[1] : initialLng,
-    ];
+    const placed = placedPoint(latRef.current, lngRef.current);
+    const center = placed ?? MAP_DEFAULT_CENTER;
 
     const map = L.map(containerRef.current).setView(center, DEFAULT_ZOOM);
-    L.tileLayer(VOYAGER_TILES, {
+    L.tileLayer(OSM_TILES, {
       attribution: TILE_ATTRIBUTION,
-      subdomains: 'abcd',
-      maxZoom: 20,
+      maxZoom: 19,
     }).addTo(map);
 
-    const marker = L.marker(center, { icon: defaultIcon }).addTo(map);
+    if (placed) {
+      markerRef.current = L.marker(center, { icon: defaultIcon }).addTo(map);
+    }
 
     map.on('click', (e: L.LeafletMouseEvent) => {
       const { lat: newLat, lng: newLng } = e.latlng;
-      marker.setLatLng([newLat, newLng]);
+      const at: [number, number] = [newLat, newLng];
+      if (markerRef.current) {
+        markerRef.current.setLatLng(at);
+      } else {
+        markerRef.current = L.marker(at, { icon: defaultIcon }).addTo(map);
+      }
       onChangeRef.current(newLat.toFixed(8), newLng.toFixed(8));
     });
 
     mapRef.current = map;
-    markerRef.current = marker;
   }, []);
 
   useEffect(() => {
@@ -96,14 +110,15 @@ export function MapPicker({ lat, lng, onChange, height = '300px', className = ''
 
   // Update marker when lat/lng change externally (e.g. from form reset)
   useEffect(() => {
-    if (markerRef.current && mapRef.current && lat && lng) {
-      const numLat = parseFloat(lat);
-      const numLng = parseFloat(lng);
-      if (!Number.isNaN(numLat) && !Number.isNaN(numLng)) {
-        markerRef.current.setLatLng([numLat, numLng]);
-        mapRef.current.setView([numLat, numLng], mapRef.current.getZoom());
-      }
+    const map = mapRef.current;
+    const placed = placedPoint(lat, lng);
+    if (!map || !placed) return;
+    if (markerRef.current) {
+      markerRef.current.setLatLng(placed);
+    } else {
+      markerRef.current = L.marker(placed, { icon: defaultIcon }).addTo(map);
     }
+    map.setView(placed, map.getZoom());
   }, [lat, lng]);
 
   useEffect(() => {
@@ -168,9 +183,15 @@ export function MapPicker({ lat, lng, onChange, height = '300px', className = ''
   }, [searchQuery, nominatimLang]);
 
   const applyFoundLocation = useCallback((numLat: number, numLng: number) => {
-    if (!mapRef.current || !markerRef.current) return;
-    markerRef.current.setLatLng([numLat, numLng]);
-    mapRef.current.setView([numLat, numLng], SEARCH_ZOOM);
+    const map = mapRef.current;
+    if (!map) return;
+    const at: [number, number] = [numLat, numLng];
+    if (markerRef.current) {
+      markerRef.current.setLatLng(at);
+    } else {
+      markerRef.current = L.marker(at, { icon: defaultIcon }).addTo(map);
+    }
+    map.setView(at, SEARCH_ZOOM);
     onChangeRef.current(numLat.toFixed(8), numLng.toFixed(8));
   }, []);
 

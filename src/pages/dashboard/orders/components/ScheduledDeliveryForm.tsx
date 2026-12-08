@@ -86,7 +86,7 @@ export function ScheduledDeliveryForm({
       </p>
 
       {canSave ? (
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-end">
+        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3">
           <label className="block min-w-0 flex-1 space-y-1.5">
             <span className="text-xs text-muted-foreground">
               {t('orders.scheduledDeliveryDate')}
@@ -112,7 +112,12 @@ export function ScheduledDeliveryForm({
               className={fieldClassName}
             />
           </label>
-          <Button type="submit" variant="contained" disabled={updateScheduledDelivery.isPending}>
+          <Button
+            type="submit"
+            variant="contained"
+            fullWidth
+            disabled={updateScheduledDelivery.isPending}
+          >
             {updateScheduledDelivery.isPending
               ? t('orders.scheduledDeliverySaving')
               : t('orders.scheduledDeliverySave')}

@@ -136,34 +136,17 @@ const driverFetcher = (page: number, limit: number) =>
     },
   }));
 
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="border-b border-border py-6">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-foreground">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
+function hasCharge(value: unknown): boolean {
+  if (value == null || value === false) return false;
+  const text = String(value).trim();
+  if (!text || text === '—' || text === '-') return false;
+  const numeric = Number(text.replace(/,/g, ''));
+  if (Number.isFinite(numeric)) return numeric !== 0;
+  return true;
 }
 
-function Fields({
-  children,
-  columns = 'sm:grid-cols-2 xl:grid-cols-4',
-}: {
-  children: ReactNode;
-  columns?: string;
-}) {
-  return <div className={`grid grid-cols-1 gap-x-10 gap-y-5 ${columns}`}>{children}</div>;
+function Fields({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-2 gap-x-4 gap-y-3">{children}</div>;
 }
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
@@ -394,10 +377,21 @@ export default function DetailsPage() {
         .join(addressComma)
     : '';
   const addressLabel = address ? displayText(address.label) : '';
-  const addressLine =
-    addressLabel && addressPlace
-      ? `${addressLabel} — ${addressPlace}`
-      : addressLabel || addressPlace;
+  const assignedBy = displayText(order.assigned_by);
+  const timelineRows = [
+    { label: t('orders.pendingAt'), at: order.timestamps?.pending_at },
+    { label: t('orders.preparingAt'), at: order.timestamps?.preparing_at },
+    { label: t('orders.outForDeliveryAt'), at: order.timestamps?.out_delivery_at },
+    { label: t('orders.deliveredAt'), at: order.timestamps?.delivered_at },
+    { label: t('orders.returnedByUserAt'), at: order.timestamps?.returned_by_user_at },
+  ].filter((row) => Boolean(row.at));
+
+  const copyOrderCode = () => {
+    void navigator.clipboard.writeText(order.order_code).then(
+      () => toast.success(t('orders.orderCodeCopied')),
+      () => undefined
+    );
+  };
 
   return (
     <>
@@ -414,8 +408,8 @@ export default function DetailsPage() {
         queryId={id}
       />
 
-      <Box className="w-full px-4 py-2 sm:px-6 lg:px-8">
-        <section className="border-b border-border py-6">
+      <Box className="w-full px-4 pb-10 pt-2 sm:px-6 lg:px-8">
+        <header className="border-b border-border pb-6">
           <Button
             variant="text"
             color="inherit"
@@ -425,435 +419,440 @@ export default function DetailsPage() {
             <Iconify icon="solar:arrow-left-bold" width={18} className="me-1.5 rtl:rotate-180" />
             {t('orders.backToOrders')}
           </Button>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-              <h1 className="break-words text-xl font-semibold text-foreground">{order.order_code}</h1>
-              <p className="mt-1 break-words text-sm text-muted-foreground">
-                {formatDate(order.created_at)}
-              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="break-words text-2xl font-semibold tracking-tight text-foreground">
+                  {order.order_code}
+                </h1>
+                <button
+                  type="button"
+                  onClick={copyOrderCode}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label={t('orders.copyOrderCode')}
+                >
+                  <Iconify icon="solar:copy-bold" width={16} />
+                </button>
+                <StatusBadge status={normalizedOrderStatus} label={statusLabel} />
+              </div>
+              <p className="mt-1.5 text-sm text-muted-foreground">{formatDate(order.created_at)}</p>
             </div>
-            <div className="flex items-center gap-4">
-              <StatusBadge status={normalizedOrderStatus} label={statusLabel} />
-              <div className="h-8 w-px bg-border" />
-              <div>
-                <div className="text-xs text-muted-foreground">{t('orders.total')}</div>
-                <div className="text-lg font-semibold tabular-nums text-foreground">
-                  {totalLabel}
-                </div>
+
+            <div className="sm:text-end">
+              <div className="text-xs text-muted-foreground">{t('orders.total')}</div>
+              <div className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">
+                {totalLabel}
+              </div>
+              <div
+                className={`mt-0.5 text-sm font-medium ${
+                  order.is_paid
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-muted-foreground'
+                }`}
+              >
+                {order.is_paid ? t('orders.isPaid') : t('orders.unpaid')}
               </div>
             </div>
           </div>
+
+          <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4">
+            <Field
+              label={t('orders.cartType')}
+              value={<span className="capitalize">{order.cart_type}</span>}
+            />
+            <Field label={t('orders.deliveryChoice')} value={choiceLabel} />
+            <Field label={t('orders.totalQuantity')} value={order.total_quantity} />
+            {assignedBy ? <Field label={t('orders.assignedBy')} value={assignedBy} /> : null}
+          </dl>
+
           {order.rejection_reason ? (
-            <p className="mt-4 rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-foreground">
+            <p className="mt-5 border-s-2 border-rose-400 ps-3 text-sm leading-relaxed text-foreground">
               <span className="font-medium text-rose-700 dark:text-rose-300">
                 {t('rejectionReason')}:{' '}
               </span>
               {order.rejection_reason}
             </p>
           ) : null}
-        </section>
+        </header>
 
-        <section className="grid gap-10 border-b border-border py-6 lg:grid-cols-2">
-          <div>
-            <h2 className="mb-4 text-base font-semibold text-foreground">
-              {t('orders.changeOrderStatus')}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {allowedNextStatuses.length === 0
-                ? t('orders.finalStatusNoChanges')
-                : t('orders.changeOrderStatusHint')}
-            </p>
-            <div className="mt-4 space-y-3">
-              <select
-                value={statusDraft}
-                onChange={(e) => setStatusDraft(e.target.value as OrderStatus)}
-                disabled={
-                  changeStatusMutation.isPending ||
-                  !parsedOrderStatus ||
-                  allowedNextStatuses.length === 0
-                }
-                aria-label={t('orders.selectOrderStatus')}
-                className={fieldClassName}
-              >
-                {statusSelectOptions.map((s) => (
-                  <option key={s} value={s}>
-                    {getOrderStatusLabel(s, t)}
-                  </option>
-                ))}
-              </select>
-              <Button
-                type="button"
-                variant="contained"
-                onClick={handleApplyOrderStatus}
-                disabled={
-                  changeStatusMutation.isPending ||
-                  !parsedOrderStatus ||
-                  statusDraft === parsedOrderStatus ||
-                  allowedNextStatuses.length === 0
-                }
-              >
-                {changeStatusMutation.isPending
-                  ? t('orders.updatingStatus')
-                  : t('orders.applyOrderStatus')}
-              </Button>
-            </div>
-          </div>
-
-          <div>
-            <h2 className="mb-4 text-base font-semibold text-foreground">
-              {t('orders.assignDriver')}
-            </h2>
-            {order.driver ? (
-              <p className="text-sm text-muted-foreground">
-                {t('orders.currentDriver')}{' '}
-                <span className="font-medium text-foreground">{order.driver.name}</span>
-                {order.driver.phone ? (
-                  <>
-                    {' '}
-                    <a href={`tel:${order.driver.phone}`} className="hover:underline">
-                      {order.driver.phone}
-                    </a>
-                  </>
-                ) : null}
-              </p>
-            ) : null}
-            {!canAssignDriver ? (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {t('orders.assignDriverDisabledDeliveredOrOut')}
-              </p>
-            ) : null}
-            <FormProvider {...assignDriverForm}>
-              <form
-                onSubmit={assignDriverForm.handleSubmit(handleAssignDriver)}
-                className="mt-4 space-y-3"
-              >
-                <RHFInfiniteSelect
-                  name="driver_id"
-                  queryKey={['order', 'assign-driver', id]}
-                  fetcher={driverFetcher}
-                  placeholder={t('form.selectDriver')}
-                  initialLabel={order.driver?.name}
-                  pageSize={10}
-                  disabled={!canAssignDriver}
-                />
-                <Button
-                  type="submit"
-                  variant="contained"
-                  disabled={
-                    !canAssignDriver ||
-                    !selectedDriverId ||
-                    selectedDriverId === 0 ||
-                    assignDriverMutation.isPending
-                  }
-                >
-                  {t('orders.assign')}
-                </Button>
-              </form>
-            </FormProvider>
-          </div>
-        </section>
-
-        <Section title={t('orders.scheduledDelivery')}>
-          {order.driver ? (
-            <ScheduledDeliveryForm
-              orderId={order.id}
-              queryId={id}
-              status={order.status}
-              scheduledDeliveryAt={order.scheduled_delivery_at}
-            />
-          ) : (
-            <div className="space-y-1">
-              {scheduledLabel ? (
-                <p className="text-sm font-medium tabular-nums text-foreground">{scheduledLabel}</p>
-              ) : null}
-              <p className="text-sm text-muted-foreground">{t('orders.asapScheduleOnAssign')}</p>
-            </div>
-          )}
-        </Section>
-
-        <Section title={t('orders.orderInformation')}>
-          <Fields columns="sm:grid-cols-2 xl:grid-cols-3">
-            <Field
-              label={t('orders.cartType')}
-              value={<span className="capitalize">{order.cart_type}</span>}
-            />
-            <Field label={t('orders.deliveryChoice')} value={choiceLabel} />
-            <Field
-              label={t('orders.isPaid')}
-              value={order.is_paid ? t('common.yes') : t('common.no')}
-            />
-            <Field label={t('orders.totalQuantity')} value={order.total_quantity} />
-            <Field label={t('orders.assignedBy')} value={order.assigned_by || '—'} />
-          </Fields>
-        </Section>
-
-        <section
-          className={`grid gap-x-8 gap-y-3 border-b border-border py-4 ${address ? 'lg:grid-cols-2' : ''}`}
-        >
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-foreground">{t('orders.customer')}</h2>
-            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm text-foreground">
-              <span className="font-medium">{order.user?.name || '—'}</span>
-              {order.user?.phone ? (
-                <>
-                  <span className="text-muted-foreground" aria-hidden>
-                    ·
-                  </span>
-                  <a
-                    href={`tel:${order.user.phone}`}
-                    dir="ltr"
-                    className="font-medium hover:underline"
-                  >
-                    {order.user.phone}
-                  </a>
-                </>
-              ) : null}
-              {order.user?.email ? (
-                <>
-                  <span className="text-muted-foreground" aria-hidden>
-                    ·
-                  </span>
-                  <a href={`mailto:${order.user.email}`} className="font-medium hover:underline">
-                    {order.user.email}
-                  </a>
-                </>
-              ) : null}
-              {order.user?.created_at ? (
-                <>
-                  <span className="text-muted-foreground" aria-hidden>
-                    ·
-                  </span>
-                  <span className="text-muted-foreground">
-                    {t('orders.memberSince')} {formatDate(order.user.created_at)}
-                  </span>
-                </>
-              ) : null}
-            </p>
-            {order.user?.affiliate?.is_affiliate ? (
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                {t('orders.affiliateId')} {order.user.affiliate.affiliate_id}
-              </p>
-            ) : null}
-          </div>
-
-          {address ? (
-            <div className="min-w-0">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold text-foreground">
-                  {t('orders.deliveryAddress')}
+        <div className="mt-6 grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="order-2 min-w-0 space-y-8 lg:order-1">
+            {isTrackable && address?.lat != null && address?.lng != null ? (
+              <section>
+                <h2 className="text-base font-semibold text-foreground">
+                  {t('orders.liveTracking')}
                 </h2>
-                {mapHref ? (
-                  <a
-                    href={mapHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="shrink-0 text-sm font-medium text-primary hover:underline"
-                  >
-                    {t('orders.openInMaps')}
-                  </a>
+                <div className="mt-3">
+                  <OrderTrackingMap
+                    destinationLat={Number(address.lat)}
+                    destinationLng={Number(address.lng)}
+                    destinationLabel={address.label}
+                    driverLocation={liveLocation}
+                    driverName={order.driver?.name}
+                    height="420px"
+                  />
+                </div>
+              </section>
+            ) : null}
+
+            <section>
+              <div className="mb-1 flex items-baseline justify-between gap-3">
+                <h2 className="text-base font-semibold text-foreground">{t('orders.orderItems')}</h2>
+                {order.items?.length ? (
+                  <span className="text-sm text-muted-foreground">
+                    {t('orders.itemsCountBadge', { count: order.items.length })}
+                  </span>
                 ) : null}
               </div>
-              <p className="mt-1 text-sm font-medium leading-relaxed text-foreground">
-                {addressLine ? <span>{addressLine}</span> : null}
-                {address.contact_phone ? (
-                  <>
-                    {addressLine ? (
-                      <span className="mx-1.5 text-muted-foreground" aria-hidden>
-                        ·
-                      </span>
-                    ) : null}
-                    <a
-                      href={`tel:${address.contact_phone}`}
-                      dir="ltr"
-                      className="hover:underline"
-                    >
-                      {address.contact_phone}
-                    </a>
-                  </>
-                ) : null}
-                {!addressLine && !address.contact_phone ? '—' : null}
-              </p>
-            </div>
-          ) : null}
-        </section>
 
-        {isTrackable && address?.lat != null && address?.lng != null ? (
-          <Section title={t('orders.liveTracking')}>
-            <OrderTrackingMap
-              destinationLat={Number(address.lat)}
-              destinationLng={Number(address.lng)}
-              destinationLabel={address.label}
-              driverLocation={liveLocation}
-              driverName={order.driver?.name}
-              height="420px"
-            />
-          </Section>
-        ) : null}
-
-        <Section
-          title={t('orders.orderItems')}
-          action={
-            order.items?.length ? (
-              <span className="text-xs text-muted-foreground">
-                {t('orders.itemsCountBadge', { count: order.items.length })}
-              </span>
-            ) : undefined
-          }
-        >
-          {!order.items?.length ? (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">
-              {t('orders.noOrderItems')}
-            </p>
-          ) : (
-            order.items.map((item, index) => (
-              <OrderLineItemCard
-                key={item.id}
-                item={item}
-                index={index}
-                t={t}
-                statusTone={statusColors}
-                getStatusLabel={(s) => getOrderStatusLabel(s, t, undefined)}
-                onItemStatusChange={handleChangeItemStatus}
-                itemStatusPending={changeItemStatusMutation.isPending}
-              />
-            ))
-          )}
-        </Section>
-
-        <Section title={t('orders.pricing')}>
-          <MoneyLine
-            label={t('orders.subtotal')}
-            value={formatMoneyLine(order.subtotal_formatted, order.subtotal)}
-          />
-          <MoneyLine
-            label={t('orders.deliveryPrice')}
-            value={formatMoneyLine(order.delivery_price_formatted, order.delivery_price)}
-          />
-          {order.total_with_delivery != null &&
-          Number(order.total_with_delivery) !== Number(order.total) ? (
-            <MoneyLine
-              label={t('orders.totalWithDelivery')}
-              value={formatMoneyLine(order.total_formatted, order.total_with_delivery)}
-            />
-          ) : null}
-          <MoneyLine
-            label={t('orders.basketDiscount')}
-            value={formatMoneyLine(order.basket_discount_formatted, order.basket_discount)}
-          />
-          {order.coupon_discount != null && order.coupon_discount !== 0 ? (
-            <MoneyLine label={t('orders.couponDiscount')} value={String(order.coupon_discount)} />
-          ) : null}
-          {order.coupon_discount_from_points != null &&
-          order.coupon_discount_from_points !== '0' &&
-          order.coupon_discount_from_points !== '0.00' ? (
-            <MoneyLine
-              label={t('orders.couponDiscountFromPoints')}
-              value={String(order.coupon_discount_from_points)}
-            />
-          ) : null}
-          {order.free_delivery_from_points != null && order.free_delivery_from_points !== 0 ? (
-            <MoneyLine
-              label={t('orders.freeDeliveryFromPoints')}
-              value={String(order.free_delivery_from_points)}
-            />
-          ) : null}
-          <MoneyLine label={t('orders.total')} value={totalLabel} emphasize />
-        </Section>
-
-        <Section title={t('orders.statusTimeline')}>
-          <Fields>
-            <Field label={t('orders.pendingAt')} value={formatDate(order.timestamps?.pending_at)} />
-            <Field
-              label={t('orders.preparingAt')}
-              value={formatDate(order.timestamps?.preparing_at)}
-            />
-            <Field
-              label={t('orders.outForDeliveryAt')}
-              value={formatDate(order.timestamps?.out_delivery_at)}
-            />
-            <Field
-              label={t('orders.deliveredAt')}
-              value={formatDate(order.timestamps?.delivered_at)}
-            />
-            <Field
-              label={t('orders.returnedByUserAt')}
-              value={formatDate(order.timestamps?.returned_by_user_at)}
-            />
-          </Fields>
-        </Section>
-
-        {order.affiliate || order.driver ? (
-          <>
-            {order.affiliate ? (
-              <Section title={t('orders.affiliate')}>
-                <Fields>
-                  <Field label={t('orders.rate')} value={order.affiliate.affiliate_rate} />
-                  <Field label={t('orders.source')} value={order.affiliate.affiliate_source} />
-                  <Field
-                    label={t('orders.commission')}
-                    value={order.affiliate.affiliate_commission}
+              {!order.items?.length ? (
+                <p className="py-8 text-sm text-muted-foreground">{t('orders.noOrderItems')}</p>
+              ) : (
+                order.items.map((item) => (
+                  <OrderLineItemCard
+                    key={item.id}
+                    item={item}
+                    t={t}
+                    statusTone={statusColors}
+                    getStatusLabel={(s) => getOrderStatusLabel(s, t, undefined)}
+                    onItemStatusChange={handleChangeItemStatus}
+                    itemStatusPending={changeItemStatusMutation.isPending}
                   />
-                  {order.affiliate.affiliate_commission_type ? (
-                    <Field
-                      label={t('orders.affiliateCommissionType')}
-                      value={order.affiliate.affiliate_commission_type}
-                    />
-                  ) : null}
-                  {order.affiliate.affiliate_fixed_commission != null &&
-                  order.affiliate.affiliate_fixed_commission !== '' ? (
-                    <Field
-                      label={t('orders.affiliateFixedCommission')}
-                      value={String(order.affiliate.affiliate_fixed_commission)}
-                    />
-                  ) : null}
-                  {order.affiliate.affiliate_commission_amount != null ? (
-                    <Field
-                      label={t('orders.affiliateCommissionAmount')}
-                      value={order.affiliate.affiliate_commission_amount}
-                    />
-                  ) : null}
-                </Fields>
-              </Section>
-            ) : null}
+                ))
+              )}
 
-            {order.driver ? (
-              <Section title={t('orders.driver')}>
-                <div className="mb-4 flex items-center gap-3">
+              <div className="mt-2 max-w-sm border-t border-border pt-3">
+                <h2 className="mb-1 text-sm font-semibold text-foreground">{t('orders.pricing')}</h2>
+                <MoneyLine
+                  label={t('orders.subtotal')}
+                  value={formatMoneyLine(order.subtotal_formatted, order.subtotal)}
+                />
+                <MoneyLine
+                  label={t('orders.deliveryPrice')}
+                  value={formatMoneyLine(order.delivery_price_formatted, order.delivery_price)}
+                />
+                {order.total_with_delivery != null &&
+                Number(order.total_with_delivery) !== Number(order.total) ? (
+                  <MoneyLine
+                    label={t('orders.totalWithDelivery')}
+                    value={formatMoneyLine(order.total_formatted, order.total_with_delivery)}
+                  />
+                ) : null}
+                {hasCharge(order.basket_discount) ? (
+                  <MoneyLine
+                    label={t('orders.basketDiscount')}
+                    value={formatMoneyLine(order.basket_discount_formatted, order.basket_discount)}
+                  />
+                ) : null}
+                {hasCharge(order.coupon_discount) ? (
+                  <MoneyLine
+                    label={t('orders.couponDiscount')}
+                    value={String(order.coupon_discount)}
+                  />
+                ) : null}
+                {hasCharge(order.coupon_discount_from_points) ? (
+                  <MoneyLine
+                    label={t('orders.couponDiscountFromPoints')}
+                    value={String(order.coupon_discount_from_points)}
+                  />
+                ) : null}
+                {hasCharge(order.free_delivery_from_points) ? (
+                  <MoneyLine
+                    label={t('orders.freeDeliveryFromPoints')}
+                    value={String(order.free_delivery_from_points)}
+                  />
+                ) : null}
+                <MoneyLine label={t('orders.total')} value={totalLabel} emphasize />
+              </div>
+            </section>
+          </div>
+
+          <aside className="order-1 divide-y divide-border lg:sticky lg:top-4 lg:order-2">
+            <section className="pb-5">
+              <h2 className="text-sm font-semibold text-foreground">
+                {t('orders.changeOrderStatus')}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                {allowedNextStatuses.length === 0
+                  ? t('orders.finalStatusNoChanges')
+                  : t('orders.changeOrderStatusHint')}
+              </p>
+              <div className="mt-3 space-y-3">
+                <select
+                  value={statusDraft}
+                  onChange={(e) => setStatusDraft(e.target.value as OrderStatus)}
+                  disabled={
+                    changeStatusMutation.isPending ||
+                    !parsedOrderStatus ||
+                    allowedNextStatuses.length === 0
+                  }
+                  aria-label={t('orders.selectOrderStatus')}
+                  className={fieldClassName}
+                >
+                  {statusSelectOptions.map((s) => (
+                    <option key={s} value={s}>
+                      {getOrderStatusLabel(s, t)}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  variant="contained"
+                  fullWidth
+                  onClick={handleApplyOrderStatus}
+                  disabled={
+                    changeStatusMutation.isPending ||
+                    !parsedOrderStatus ||
+                    statusDraft === parsedOrderStatus ||
+                    allowedNextStatuses.length === 0
+                  }
+                >
+                  {changeStatusMutation.isPending
+                    ? t('orders.updatingStatus')
+                    : t('orders.applyOrderStatus')}
+                </Button>
+              </div>
+            </section>
+
+            <section className="py-5">
+              <h2 className="text-sm font-semibold text-foreground">{t('orders.assignDriver')}</h2>
+              {order.driver ? (
+                <div className="mt-3 flex items-center gap-3">
                   {driverPhoto ? (
-                    <img src={driverPhoto} alt="" className="h-10 w-10 rounded-full object-cover" />
+                    <img
+                      src={driverPhoto}
+                      alt=""
+                      className="h-10 w-10 rounded-full object-cover"
+                    />
                   ) : (
                     <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-sm font-semibold">
                       {(order.driver.name || '?').slice(0, 1)}
                     </span>
                   )}
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold">{order.driver.name}</div>
-                    <a
-                      href={`tel:${order.driver.phone}`}
-                      className="text-sm text-muted-foreground hover:underline"
-                    >
-                      {order.driver.phone}
-                    </a>
+                    <div className="truncate text-sm font-semibold text-foreground">
+                      {order.driver.name}
+                    </div>
+                    {order.driver.phone ? (
+                      <a
+                        href={`tel:${order.driver.phone}`}
+                        dir="ltr"
+                        className="text-sm text-muted-foreground hover:underline"
+                      >
+                        {order.driver.phone}
+                      </a>
+                    ) : null}
                   </div>
                 </div>
-                <Fields>
-                  <Field
-                    label={t('orders.status')}
-                    value={<span className="capitalize">{order.driver.status}</span>}
+              ) : null}
+              {!canAssignDriver ? (
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  {t('orders.assignDriverDisabledDeliveredOrOut')}
+                </p>
+              ) : null}
+              <FormProvider {...assignDriverForm}>
+                <form
+                  onSubmit={assignDriverForm.handleSubmit(handleAssignDriver)}
+                  className="mt-3 space-y-3"
+                >
+                  <RHFInfiniteSelect
+                    name="driver_id"
+                    queryKey={['order', 'assign-driver', id]}
+                    fetcher={driverFetcher}
+                    placeholder={t('form.selectDriver')}
+                    initialLabel={order.driver?.name}
+                    pageSize={10}
+                    disabled={!canAssignDriver}
                   />
-                  <Field label={t('orders.averageRating')} value={order.driver.average_rating} />
-                  <Field label={t('orders.totalOrders')} value={order.driver.total_orders} />
-                  <Field
-                    label={t('orders.completedOrders')}
-                    value={order.driver.completed_orders}
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    fullWidth
+                    disabled={
+                      !canAssignDriver ||
+                      !selectedDriverId ||
+                      selectedDriverId === 0 ||
+                      assignDriverMutation.isPending
+                    }
+                  >
+                    {t('orders.assign')}
+                  </Button>
+                </form>
+              </FormProvider>
+              {order.driver ? (
+                <div className="mt-4">
+                  <Fields>
+                    <Field
+                      label={t('orders.status')}
+                      value={<span className="capitalize">{order.driver.status}</span>}
+                    />
+                    <Field label={t('orders.averageRating')} value={order.driver.average_rating} />
+                    <Field label={t('orders.totalOrders')} value={order.driver.total_orders} />
+                    <Field
+                      label={t('orders.completedOrders')}
+                      value={order.driver.completed_orders}
+                    />
+                    <Field label={t('orders.totalEarnings')} value={order.driver.total_earnings} />
+                    <Field label={t('orders.ratePerOrder')} value={order.driver.rate_per_order} />
+                  </Fields>
+                </div>
+              ) : null}
+            </section>
+
+            <section className="py-5">
+              <h2 className="text-sm font-semibold text-foreground">
+                {t('orders.scheduledDelivery')}
+              </h2>
+              <div className="mt-3">
+                {order.driver ? (
+                  <ScheduledDeliveryForm
+                    orderId={order.id}
+                    queryId={id}
+                    status={order.status}
+                    scheduledDeliveryAt={order.scheduled_delivery_at}
                   />
-                  <Field label={t('orders.totalEarnings')} value={order.driver.total_earnings} />
-                  <Field label={t('orders.ratePerOrder')} value={order.driver.rate_per_order} />
-                </Fields>
-              </Section>
+                ) : (
+                  <div className="space-y-1">
+                    {scheduledLabel ? (
+                      <p className="text-sm font-medium tabular-nums text-foreground">
+                        {scheduledLabel}
+                      </p>
+                    ) : null}
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      {t('orders.asapScheduleOnAssign')}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="py-5">
+              <h2 className="text-sm font-semibold text-foreground">{t('orders.customer')}</h2>
+              <p className="mt-3 text-sm font-semibold text-foreground">
+                {order.user?.name || '—'}
+              </p>
+              {order.user?.phone ? (
+                <a
+                  href={`tel:${order.user.phone}`}
+                  dir="ltr"
+                  className="mt-1 inline-block text-sm font-medium text-foreground hover:underline"
+                >
+                  {order.user.phone}
+                </a>
+              ) : null}
+              {order.user?.email ? (
+                <a
+                  href={`mailto:${order.user.email}`}
+                  className="mt-0.5 block break-all text-sm text-foreground hover:underline"
+                >
+                  {order.user.email}
+                </a>
+              ) : null}
+              {order.user?.created_at ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {t('orders.memberSince')} {formatDate(order.user.created_at)}
+                </p>
+              ) : null}
+              {order.user?.affiliate?.is_affiliate ? (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t('orders.affiliateId')} {order.user.affiliate.affiliate_id}
+                </p>
+              ) : null}
+            </section>
+
+            {address ? (
+              <section className="py-5">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    {t('orders.deliveryAddress')}
+                  </h2>
+                  {mapHref ? (
+                    <a
+                      href={mapHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="shrink-0 text-sm font-medium text-primary hover:underline"
+                    >
+                      {t('orders.openInMaps')}
+                    </a>
+                  ) : null}
+                </div>
+                {addressLabel ? (
+                  <p className="mt-3 text-sm font-semibold text-foreground">{addressLabel}</p>
+                ) : null}
+                {addressPlace ? (
+                  <p className="mt-1 text-sm leading-relaxed text-foreground">{addressPlace}</p>
+                ) : null}
+                {address.contact_phone ? (
+                  <a
+                    href={`tel:${address.contact_phone}`}
+                    dir="ltr"
+                    className="mt-1 inline-block text-sm font-medium text-foreground hover:underline"
+                  >
+                    {address.contact_phone}
+                  </a>
+                ) : null}
+                {!addressLabel && !addressPlace && !address.contact_phone ? (
+                  <p className="mt-3 text-sm text-muted-foreground">—</p>
+                ) : null}
+              </section>
             ) : null}
-          </>
-        ) : null}
+
+            {timelineRows.length > 0 ? (
+              <section className="py-5">
+                <h2 className="text-sm font-semibold text-foreground">
+                  {t('orders.statusTimeline')}
+                </h2>
+                <dl className="mt-3 space-y-3">
+                  {timelineRows.map((row) => (
+                    <div key={row.label}>
+                      <dt className="text-xs text-muted-foreground">{row.label}</dt>
+                      <dd className="mt-0.5 text-sm font-medium text-foreground">
+                        {formatDate(row.at)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
+
+            {order.affiliate ? (
+              <section className="py-5">
+                <h2 className="text-sm font-semibold text-foreground">{t('orders.affiliate')}</h2>
+                <div className="mt-3">
+                  <Fields>
+                    <Field label={t('orders.rate')} value={order.affiliate.affiliate_rate} />
+                    <Field label={t('orders.source')} value={order.affiliate.affiliate_source} />
+                    <Field
+                      label={t('orders.commission')}
+                      value={order.affiliate.affiliate_commission}
+                    />
+                    {order.affiliate.affiliate_commission_type ? (
+                      <Field
+                        label={t('orders.affiliateCommissionType')}
+                        value={order.affiliate.affiliate_commission_type}
+                      />
+                    ) : null}
+                    {order.affiliate.affiliate_fixed_commission != null &&
+                    order.affiliate.affiliate_fixed_commission !== '' ? (
+                      <Field
+                        label={t('orders.affiliateFixedCommission')}
+                        value={String(order.affiliate.affiliate_fixed_commission)}
+                      />
+                    ) : null}
+                    {order.affiliate.affiliate_commission_amount != null ? (
+                      <Field
+                        label={t('orders.affiliateCommissionAmount')}
+                        value={order.affiliate.affiliate_commission_amount}
+                      />
+                    ) : null}
+                  </Fields>
+                </div>
+              </section>
+            ) : null}
+          </aside>
+        </div>
       </Box>
     </>
   );

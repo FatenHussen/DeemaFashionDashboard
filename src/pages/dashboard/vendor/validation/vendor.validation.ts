@@ -27,21 +27,25 @@ function isValidOwnerPhone(value: string) {
 
 export const VendorSchema = zod.object({
   name: zod.object({
-    ar: zod.string().min(1, { message: t('vendor.nameArRequired') }),
-    en: zod.string().min(1, { message: t('vendor.nameEnRequired') }),
+    ar: zod.string().optional().default(''),
+    en: zod.string().optional().default(''),
   }),
-  owner_name: zod.string().min(1, { message: t('vendor.ownerNameRequired') }),
+  owner_name: zod.string().optional().default(''),
   owner_phone: zod
     .string()
-    .refine((val) => !val.trim() || isValidOwnerPhone(val), {
+    .optional()
+    .default('')
+    .refine((val) => !val?.trim() || isValidOwnerPhone(val), {
       message: t('vendor.invalidPhoneFormat'),
     }),
-  commercial_register: zod.string(),
-  contract_date: zod.string().min(1, { message: t('vendor.contractDateRequired') }),
-  contract_number: zod.string().min(1, { message: t('vendor.contractNumberRequired') }),
-  contract_duration_months: zod.coerce
-    .number({ invalid_type_error: t('vendor.contractDurationMin') })
-    .min(1, { message: t('vendor.contractDurationMin') }),
+  commercial_register: zod.string().optional().default(''),
+  contract_date: zod.string().optional().default(''),
+  contract_number: zod.string().optional().default(''),
+  contract_duration_months: zod.preprocess((value) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : value;
+  }, zod.number().min(1, { message: t('vendor.contractDurationMin') }).optional()),
   is_active: zod.boolean(),
 });
 
