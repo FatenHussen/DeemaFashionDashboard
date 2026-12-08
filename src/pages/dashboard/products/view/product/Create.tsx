@@ -1164,7 +1164,7 @@ export default function CreatePage() {
 
   /**
    * Selected category changed after hydration. Attributes and product details
-   * are the cumulative set for that id, so a sibling branch must not keep the previous set.
+   * are that category plus its ancestors, so a sibling branch must not keep the previous set.
    */
   useEffect(() => {
     const prev = prevCategoryIdRef.current;
@@ -1202,7 +1202,7 @@ export default function CreatePage() {
     [setValue]
   );
 
-  // Attributes for the selected category: that node, its ancestors, and its descendants.
+  // Attributes for the selected category: that node and its ancestors.
   const selectedCategoryId = categoryId ? Number(categoryId) : 0;
   const savedProductCategoryId = Number(productResponse?.category?.id) || 0;
   // Refetch for the deepest selected category. Do not key this by the tree root — siblings differ.

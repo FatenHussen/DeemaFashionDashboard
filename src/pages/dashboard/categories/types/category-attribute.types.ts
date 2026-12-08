@@ -24,7 +24,7 @@ export interface CategoryAttributeData {
   name: string | { ar?: string; en?: string };
   category: string;
   type: string;
-  /** Values saved on this row. The list for a category also includes ancestors and descendants. */
+  /** Values saved on this row. The list for a category also includes ancestors. */
   values?: CategoryAttributeValue[];
   is_active?: boolean;
 }

@@ -6,7 +6,7 @@ import { Iconify } from '@/shared/components/iconify';
 import { MultiSelect } from '@/shared/ui/multi-select';
 import { compressImage } from '@/utils/compress-image';
 import { useMemo, useEffect, type ReactNode } from 'react';
-import { formatTranslated } from '@/utils/format-translated';
+import { formatTranslated, type TranslatedValue } from '@/utils/format-translated';
 import { MapPicker } from '@/shared/components/map/map-picker';
 import { getApiErrorMessage } from '@/lib/get-api-error-message';
 import { useParams, useNavigate, useLocation } from 'react-router';
@@ -252,18 +252,7 @@ function durationInputValue(value: unknown): string {
 
 /** Field groups validated before advancing each step (aligned with `steps` order). */
 const SHOP_STEP_VALIDATION_FIELDS: string[][] = [
-  [
-    'name',
-    'owner_name',
-    'owner_phone',
-    'commercial_register',
-    'contract_date',
-    'contract_number',
-    'contract_duration_months',
-    'description',
-    'logo',
-    'badges',
-  ],
+  ['name', 'description', 'logo', 'badges'],
   ['address', 'lat', 'lng'],
   ['phone', 'mobile', 'email'],
   ['working_hours'],
@@ -294,12 +283,33 @@ function optionalNumberFromInput(raw: string): number | null {
   return Number(trimmed);
 }
 
-/** Blank duration is stored as null. A value is a whole number of months, at least 1. */
-function contractDurationFromInput(raw: string | undefined): number | null {
-  const trimmed = (raw ?? '').trim();
-  if (!trimmed) return null;
-  const n = Number(trimmed);
-  return Number.isInteger(n) && n >= 1 ? n : null;
+/** Main category: no parent. Subcategories are expanded by the API after save. */
+function isMainCategory(category: { parent_id?: number | string | null }): boolean {
+  const parentId = category.parent_id;
+  if (parentId == null || parentId === '' || parentId === 'null') return true;
+  const numeric = Number(parentId);
+  return Number.isFinite(numeric) && numeric <= 0;
+}
+
+function serviceRowsFromResponse(response: unknown): Array<{ id: number; name: unknown }> {
+  if (!response || typeof response !== 'object') return [];
+  const body = response as { data?: unknown; items?: unknown };
+  const nested = body.data;
+  const items = Array.isArray(nested)
+    ? nested
+    : nested && typeof nested === 'object' && Array.isArray((nested as { items?: unknown }).items)
+      ? (nested as { items: unknown[] }).items
+      : Array.isArray(body.items)
+        ? body.items
+        : [];
+
+  return items.flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const row = item as { id?: unknown; name?: unknown };
+    const id = Number(row.id);
+    if (!Number.isFinite(id) || id <= 0) return [];
+    return [{ id, name: row.name }];
+  });
 }
 
 export default function CreatePage() {
@@ -318,14 +328,13 @@ export default function CreatePage() {
 
   // Hooks for fetching and mutations
   const { data: shopData, isLoading: isLoadingShop } = useFetchShopById(id || '');
-  const { data: servicesResponse } = useFetchServices(1, 200);
+  const { data: servicesResponse, isLoading: isLoadingServices } = useFetchServices(1, 200);
   const createShopMutation = useCreateShop();
   const updateShopMutation = useUpdateShop();
 
-  const services = (servicesResponse as any)?.data?.items ?? [];
-  const serviceOptions = services.map((s: any) => ({
-    value: s.id,
-    label: formatTranslated(s.name),
+  const serviceOptions = serviceRowsFromResponse(servicesResponse).map((service) => ({
+    value: service.id,
+    label: formatTranslated(service.name as TranslatedValue),
   }));
 
   const { data: categoryRows = [], isLoading: isLoadingCategories } = useQuery({
@@ -334,12 +343,11 @@ export default function CreatePage() {
       _CategoryApi.getListAllCategoriesFlat({
         per_page: 500,
         is_active: true,
-        ...(isRestaurantMode ? { is_restaurant: true } : { parent_id: null }),
+        parent_id: null,
+        ...(isRestaurantMode ? { is_restaurant: true } : {}),
       }),
   });
-  const rootCategoryRows = isRestaurantMode
-    ? categoryRows
-    : categoryRows.filter((c) => c.parent_id == null || c.is_root === true);
+  const rootCategoryRows = categoryRows.filter((category) => isMainCategory(category));
   const categoryOptions = rootCategoryRows.map((c) => ({
     value: c.id,
     label: formatTranslated(c.name),
@@ -459,14 +467,9 @@ export default function CreatePage() {
     try {
       const includeDeliveryLimits = !data.is_default && data.shop_type !== 'service_provider';
       const vendorId = data.vendor_id;
+      const mainCategoryIds = new Set(categoryOptions.map((option) => Number(option.value)));
       const payload = {
         ...(isEditMode && typeof vendorId === 'number' && vendorId > 0 ? { vendor_id: vendorId } : {}),
-        owner_name: data.owner_name ?? '',
-        owner_phone: data.owner_phone ?? '',
-        commercial_register: data.commercial_register ?? '',
-        contract_date: (data.contract_date ?? '').trim(),
-        contract_number: data.contract_number ?? '',
-        contract_duration_months: contractDurationFromInput(data.contract_duration_months),
         logo:
           data.logo instanceof File ? await compressImage(data.logo) : undefined,
         name: {
@@ -495,7 +498,11 @@ export default function CreatePage() {
         payment_methods: data.payment_methods ?? [],
         pricing_tier: data.pricing_tier,
         is_recommended: data.is_recommended,
-        category_ids: (data.category_ids ?? []).filter((categoryId) => categoryId > 0),
+        category_ids: (data.category_ids ?? []).filter((categoryId) => {
+          if (!(categoryId > 0)) return false;
+          if (isRestaurantMode || isLoadingCategories) return true;
+          return mainCategoryIds.has(categoryId);
+        }),
         ...(includeDeliveryLimits
           ? {
               min_order_amount: optionalNumberFromInput(data.min_order_amount),
@@ -632,16 +639,19 @@ export default function CreatePage() {
             {t('form.restaurantCategoriesSection')}
           </Typography>
         </Box>
+        <Typography variant="caption" className="text-muted-foreground mb-3 block">
+          {t('form.restaurantCategoriesHelper')}
+        </Typography>
         <Controller
           name="category_ids"
           control={control}
           render={({ field, fieldState: { error } }) => (
             <CategoryHierarchyCheckboxTree
-              categories={categoryRows}
+              categories={rootCategoryRows}
               value={field.value ?? []}
               onChange={field.onChange}
               isLoading={isLoadingCategories}
-              disabled={isLoadingCategories || categoryRows.length === 0}
+              disabled={isLoadingCategories || rootCategoryRows.length === 0}
               error={error?.message ? String(error.message) : undefined}
             />
           )}
@@ -659,19 +669,6 @@ export default function CreatePage() {
       content: (
         <ShopStepCanvas>
           <Box className="space-y-6">
-          <Box className="rounded-xl border border-primary/20 bg-primary/[0.04] px-4 py-3">
-            <Typography variant="body2" className="text-foreground">
-              {isEditMode ? t('form.shopOwnerSavedOnVendor') : t('form.shopCreatesVendorHint')}
-            </Typography>
-            {isEditMode && shopRecord?.vendor ? (
-              <Typography variant="caption" className="text-muted-foreground mt-1 block">
-                {t('form.shopLinkedVendor', {
-                  name: formatTranslated(shopRecord.vendor.name, '—'),
-                })}
-              </Typography>
-            ) : null}
-          </Box>
-
           {/* Shop Name - Bilingual */}
           <Box className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Box className="group">
@@ -731,70 +728,6 @@ export default function CreatePage() {
                     : t('form.shopStoreNameHint')
                 }
                 className="transition-all duration-200"
-              />
-            </Box>
-          </Box>
-
-          <Box className="space-y-4">
-            <Box className="flex items-center gap-2.5">
-              <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
-                <Iconify icon="solar:user-rounded-bold" className="text-primary" width={16} height={16} />
-              </Box>
-              <Typography variant="subtitle2" className="font-semibold text-foreground">
-                {t('form.shopOwnerSection')}
-              </Typography>
-            </Box>
-            <Box className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <RHFTextField
-                name="owner_name"
-                label={t('form.vendorOwnerNameField')}
-                placeholder={t('form.ownerNamePlaceholder')}
-                helperText={t('form.shopOwnerNameHelper')}
-              />
-              <RHFTextField
-                name="owner_phone"
-                label={t('form.vendorOwnerPhoneField')}
-                placeholder={t('form.ownerPhonePlaceholder')}
-                helperText={t('form.shopOwnerPhoneHelper')}
-              />
-              <RHFTextField
-                name="commercial_register"
-                label={t('form.vendorCommercialRegisterField')}
-                placeholder={t('form.commercialRegisterPlaceholder')}
-                helperText={t('form.shopCommercialRegisterHelper')}
-              />
-            </Box>
-          </Box>
-
-          <Box className="space-y-4">
-            <Box className="flex items-center gap-2.5">
-              <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
-                <Iconify icon="solar:bill-list-bold" className="text-primary" width={16} height={16} />
-              </Box>
-              <Typography variant="subtitle2" className="font-semibold text-foreground">
-                {t('form.shopContractSection')}
-              </Typography>
-            </Box>
-            <Box className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <RHFTextField
-                name="contract_number"
-                label={t('form.vendorContractNumberField')}
-                placeholder={t('form.contractNumberPlaceholder')}
-                helperText={t('form.shopContractNumberHelper')}
-              />
-              <RHFTextField
-                name="contract_date"
-                type="date"
-                label={t('form.vendorContractDateField')}
-                helperText={t('form.shopContractDateHelper')}
-              />
-              <RHFTextField
-                name="contract_duration_months"
-                type="text"
-                inputMode="numeric"
-                label={t('form.vendorContractDurationMonthsField')}
-                placeholder={t('form.contractDurationPlaceholder')}
-                helperText={t('form.shopContractDurationHelper')}
               />
             </Box>
           </Box>
@@ -1337,29 +1270,52 @@ export default function CreatePage() {
               <Controller
                 name="service_ids"
                 control={control}
-                render={({ field, fieldState: { error } }) => (
-                  <div className="w-full">
-                    <MultiSelect
-                      options={serviceOptions}
-                      value={field.value?.map((s) => s.id) ?? []}
-                      onChange={(ids) =>
-                        field.onChange(
-                          (ids as (string | number)[]).map((sid) => ({ id: Number(sid) }))
-                        )
-                      }
-                      placeholder={t('form.selectServices')}
-                      noOptionsMessage={t('form.shopServicesEmpty')}
-                    />
-                    <Typography variant="caption" className="text-muted-foreground mt-1 block">
-                      {t('form.shopServicesHelper')}
-                    </Typography>
-                    {error?.message && (
-                      <Typography variant="caption" className="text-destructive mt-1 block">
-                        {error.message}
+                render={({ field, fieldState: { error } }) => {
+                  const selectedIds = new Set((field.value ?? []).map((service) => service.id));
+                  return (
+                    <div className="w-full">
+                      <Typography variant="caption" className="text-muted-foreground mb-2 block">
+                        {t('form.shopServicesHelper')}
                       </Typography>
-                    )}
-                  </div>
-                )}
+                      {isLoadingServices ? (
+                        <Typography variant="body2" className="text-muted-foreground">
+                          {t('loading')}
+                        </Typography>
+                      ) : serviceOptions.length === 0 ? (
+                        <Box className="rounded-lg border border-dashed border-border/70 bg-card/30 px-4 py-3">
+                          <Typography variant="body2" className="text-muted-foreground">
+                            {t('form.shopServicesEmpty')}
+                          </Typography>
+                        </Box>
+                      ) : (
+                        <Box className="max-h-56 space-y-2 overflow-y-auto rounded-lg border border-border/60 bg-card/30 p-3">
+                          {serviceOptions.map((option) => (
+                            <Checkbox
+                              key={option.value}
+                              checked={selectedIds.has(option.value)}
+                              onChange={(event) => {
+                                const next = new Set(selectedIds);
+                                if (event.target.checked) next.add(option.value);
+                                else next.delete(option.value);
+                                field.onChange([...next].map((serviceId) => ({ id: serviceId })));
+                              }}
+                              label={
+                                <span className="text-sm font-medium text-foreground">
+                                  {option.label}
+                                </span>
+                              }
+                            />
+                          ))}
+                        </Box>
+                      )}
+                      {error?.message && (
+                        <Typography variant="caption" className="text-destructive mt-1 block">
+                          {error.message}
+                        </Typography>
+                      )}
+                    </div>
+                  );
+                }}
               />
             </Box>
           </Box>
@@ -1382,33 +1338,56 @@ export default function CreatePage() {
             <Controller
               name="category_ids"
               control={control}
-              render={({ field, fieldState: { error } }) => (
-                <div className="w-full">
-                  <MultiSelect
-                    options={categoryOptions}
-                    value={field.value ?? []}
-                    onChange={(ids) =>
-                      field.onChange(
-                        (ids as (string | number)[])
-                          .map((cid) => Number(cid))
-                          .filter((n) => Number.isFinite(n) && n > 0)
-                      )
-                    }
-                    placeholder={
-                      isLoadingCategories ? t('loading') : t('form.selectShopCategories')
-                    }
-                    isDisabled={isLoadingCategories || categoryOptions.length === 0}
-                  />
-                  <Typography variant="caption" className="text-muted-foreground mt-1 block">
-                    {t('form.shopCategoriesHelper')}
-                  </Typography>
-                  {error?.message && (
-                    <Typography variant="caption" className="text-destructive mt-1 block">
-                      {error.message}
+              render={({ field, fieldState: { error } }) => {
+                const selectedIds = new Set(field.value ?? []);
+                return (
+                  <div className="w-full">
+                    <Typography variant="caption" className="text-muted-foreground mb-2 block">
+                      {t('form.shopCategoriesHelper')}
                     </Typography>
-                  )}
-                </div>
-              )}
+                    {isLoadingCategories ? (
+                      <Typography variant="body2" className="text-muted-foreground">
+                        {t('loading')}
+                      </Typography>
+                    ) : categoryOptions.length === 0 ? (
+                      <Box className="rounded-lg border border-dashed border-border/70 bg-card/30 px-4 py-3">
+                        <Typography variant="body2" className="text-muted-foreground">
+                          {t('form.shopCategoriesEmpty')}
+                        </Typography>
+                      </Box>
+                    ) : (
+                      <Box className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {categoryOptions.map((option) => (
+                          <Box
+                            key={option.value}
+                            className="rounded-lg border border-border/60 bg-card/30 px-3 py-2"
+                          >
+                            <Checkbox
+                              checked={selectedIds.has(option.value)}
+                              onChange={(event) => {
+                                const next = new Set(selectedIds);
+                                if (event.target.checked) next.add(option.value);
+                                else next.delete(option.value);
+                                field.onChange([...next]);
+                              }}
+                              label={
+                                <span className="text-sm font-medium text-foreground">
+                                  {option.label}
+                                </span>
+                              }
+                            />
+                          </Box>
+                        ))}
+                      </Box>
+                    )}
+                    {error?.message && (
+                      <Typography variant="caption" className="text-destructive mt-1 block">
+                        {error.message}
+                      </Typography>
+                    )}
+                  </div>
+                );
+              }}
             />
           </Box>
           ) : null}
