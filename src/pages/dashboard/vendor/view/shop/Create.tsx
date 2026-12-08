@@ -5,7 +5,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Iconify } from '@/shared/components/iconify';
 import { MultiSelect } from '@/shared/ui/multi-select';
 import { compressImage } from '@/utils/compress-image';
-import { useMemo, useEffect, type ReactNode } from 'react';
 import { MapPicker } from '@/shared/components/map/map-picker';
 import { getApiErrorMessage } from '@/lib/get-api-error-message';
 import { useParams, useNavigate, useLocation } from 'react-router';
@@ -14,6 +13,7 @@ import { _AreaApi } from '@/pages/dashboard/locations/api/area.services';
 import { useFetchServices } from '@/pages/dashboard/vendor/hooks/service';
 import { _CategoryApi } from '@/pages/dashboard/categories/api/category.services';
 import { formatTranslated, type TranslatedValue } from '@/utils/format-translated';
+import { useRef, useMemo, useState, useEffect, useCallback, type ReactNode } from 'react';
 import {
   ShopSchema,
   type ShopFormValues,
@@ -290,6 +290,56 @@ const SHOP_STEP_VALIDATION_FIELDS: string[][] = [
   ],
 ];
 
+const SHOP_FORM_STEP_COUNT = SHOP_STEP_VALIDATION_FIELDS.length;
+
+function shopFormDraftKey(pathname: string, id?: string) {
+  return `deema.shopForm.draft:${pathname}:${id ?? 'new'}`;
+}
+
+/** Refresh keeps the open step and typed fields. The logo file cannot be stored. */
+function readShopFormDraft(key: string, fallback: ShopFormValues): { step: number; values: ShopFormValues } | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { step?: unknown; values?: Partial<ShopFormValues> };
+    if (!parsed?.values || typeof parsed.values !== 'object') return null;
+    const stepNum = Number(parsed.step);
+    const step =
+      Number.isInteger(stepNum) && stepNum >= 0 ? Math.min(stepNum, SHOP_FORM_STEP_COUNT - 1) : 0;
+    const stored = parsed.values;
+    return {
+      step,
+      values: {
+        ...fallback,
+        ...stored,
+        logo: null,
+        name: { ...fallback.name, ...stored.name },
+        description: { ...fallback.description, ...stored.description },
+        address: { ...fallback.address, ...stored.address },
+        working_hours: { ...fallback.working_hours, ...stored.working_hours },
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeShopFormDraft(key: string, step: number, values: ShopFormValues) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ step, values: { ...values, logo: null } }));
+  } catch {
+    /* private mode or storage full */
+  }
+}
+
+function clearShopFormDraft(key: string) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}
+
 function metricInputValue(value: unknown): string {
   if (value == null || value === '') return '';
   const n = Number(value);
@@ -427,6 +477,11 @@ export default function CreatePage() {
     category_ids: [],
   };
 
+  const draftKey = shopFormDraftKey(pathname, id);
+  const [restoredDraft] = useState(() => readShopFormDraft(draftKey, defaultValues));
+  const stepRef = useRef(restoredDraft?.step ?? 0);
+  const allowDraftWriteRef = useRef(!isEditMode || restoredDraft != null);
+
   const editFormValues = useMemo(() => {
     if (!isEditMode || isLoadingShop || !shopRecord) return undefined;
     return buildShopFormValuesFromApi(shopRecord);
@@ -434,10 +489,27 @@ export default function CreatePage() {
 
   const methods = useForm<ShopFormValues>({
     resolver: zodResolver(ShopSchema) as Resolver<ShopFormValues>,
-    defaultValues,
+    defaultValues: restoredDraft?.values ?? defaultValues,
   });
 
-  const { handleSubmit, control, watch, reset } = methods;
+  const { handleSubmit, control, watch, reset, getValues } = methods;
+
+  const handleStepChange = useCallback(
+    (step: number) => {
+      stepRef.current = step;
+      if (!allowDraftWriteRef.current) return;
+      writeShopFormDraft(draftKey, step, getValues());
+    },
+    [draftKey, getValues]
+  );
+
+  useEffect(() => {
+    const subscription = watch(() => {
+      if (!allowDraftWriteRef.current) return;
+      writeShopFormDraft(draftKey, stepRef.current, getValues());
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, draftKey, getValues]);
 
   useEffect(() => {
     if (isServiceProviderMode) {
@@ -452,8 +524,13 @@ export default function CreatePage() {
   /** RHF `values` is unreliable when omitted on first mount then set after fetch — explicit `reset` applies API data to inputs. */
   useEffect(() => {
     if (editFormValues === undefined) return;
+    if (restoredDraft) {
+      allowDraftWriteRef.current = true;
+      return;
+    }
     reset(editFormValues);
-  }, [editFormValues, reset]);
+    allowDraftWriteRef.current = true;
+  }, [editFormValues, reset, restoredDraft]);
   const logoFile = watch('logo');
   const shopType = watch('shop_type');
   const isPlatformDefault = Boolean(watch('is_default'));
@@ -540,6 +617,7 @@ export default function CreatePage() {
       if (isEditMode && id) {
         await updateShopMutation.mutateAsync({ id, data: payload as any });
         toast.success(t('form.shopUpdatedSuccess'));
+        clearShopFormDraft(draftKey);
         navigate(backListPath);
       } else {
         await createShopMutation.mutateAsync(payload);
@@ -550,6 +628,7 @@ export default function CreatePage() {
               ? t('form.restaurantCreatedSuccess')
               : t('form.shopCreatedSuccess')
         );
+        clearShopFormDraft(draftKey);
         navigate(backListPath);
       }
     } catch (error: unknown) {
@@ -558,6 +637,7 @@ export default function CreatePage() {
   };
 
   const handleCancel = () => {
+    clearShopFormDraft(draftKey);
     navigate(backListPath);
   };
 
@@ -1581,6 +1661,8 @@ export default function CreatePage() {
         }
         maxWidth="full"
         steps={steps}
+        defaultStep={restoredDraft?.step ?? 0}
+        onStepChange={handleStepChange}
         stepValidationFields={stepValidationFields}
         beforeStepper={restaurantCategoriesBeforeStepper}
         reviewHint={t('reviewBeforeSubmit')}

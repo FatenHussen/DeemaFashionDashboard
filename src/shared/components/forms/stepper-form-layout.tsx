@@ -37,6 +37,8 @@ export interface StepperFormLayoutProps<T extends Record<string, any>> {
   // Stepper configuration
   steps: StepperStep[];
   defaultStep?: number;
+  /** Fires after the user moves to another step. Not called for the initial step. */
+  onStepChange?: (step: number) => void;
   /** When moving to the next step, validate these react-hook-form paths first (same order as `steps`). */
   stepValidationFields?: string[][];
   /** Short hint under the step indicator (e.g. review before submit). */
@@ -69,6 +71,7 @@ export function StepperFormLayout<T extends Record<string, any>>({
   maxWidth = '4xl',
   steps,
   defaultStep = 0,
+  onStepChange,
   stepValidationFields,
   reviewHint,
   beforeStepper,
@@ -79,7 +82,21 @@ export function StepperFormLayout<T extends Record<string, any>>({
   backLabel,
 }: StepperFormLayoutProps<T>) {
   const { t } = useTranslation('table');
-  const [activeStep, setActiveStep] = useState(defaultStep);
+  const [activeStep, setActiveStep] = useState(() => {
+    if (steps.length === 0) return 0;
+    return Math.min(Math.max(defaultStep, 0), steps.length - 1);
+  });
+  const skipInitialStepNotice = useRef(true);
+  const onStepChangeRef = useRef(onStepChange);
+  onStepChangeRef.current = onStepChange;
+
+  useEffect(() => {
+    if (skipInitialStepNotice.current) {
+      skipInitialStepNotice.current = false;
+      return;
+    }
+    onStepChangeRef.current?.(activeStep);
+  }, [activeStep]);
 
   const maxWidthClasses = {
     sm: 'max-w-sm',
