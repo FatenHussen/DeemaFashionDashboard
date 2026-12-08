@@ -3882,6 +3882,8 @@
       "shopPriceLevelMedium": "Shop price level medium",
       "shopPriceLevelExpensive": "Shop price level expensive",
       "shopPaymentMethodsLabel": "Shop payment methods",
+      "shopPaymentMethod_cash": "Cash",
+      "shopPaymentMethod_online": "Online payment",
       "shopRecommendedLabel": "Shop recommended",
       "backToVendorUsers": "Back to vendor users",
       "activityLogViewChanges": "Activity log view changes",

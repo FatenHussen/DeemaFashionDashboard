@@ -3884,6 +3884,8 @@
       "shopPriceLevelMedium": "مستوى سعر المتجر متوسط",
       "shopPriceLevelExpensive": "مستوى سعر المحل باهظ الثمن",
       "shopPaymentMethodsLabel": "طرق الدفع بالمتجر",
+      "shopPaymentMethod_cash": "نقدًا",
+      "shopPaymentMethod_online": "دفع إلكتروني",
       "shopRecommendedLabel": "يوصى بالتسوق",
       "backToVendorUsers": "العودة إلى مستخدمي البائعين",
       "activityLogViewChanges": "يتغير عرض سجل النشاط",
