@@ -6,7 +6,6 @@ import { Iconify } from '@/shared/components/iconify';
 import { MultiSelect } from '@/shared/ui/multi-select';
 import { compressImage } from '@/utils/compress-image';
 import { useMemo, useEffect, type ReactNode } from 'react';
-import { formatTranslated, type TranslatedValue } from '@/utils/format-translated';
 import { MapPicker } from '@/shared/components/map/map-picker';
 import { getApiErrorMessage } from '@/lib/get-api-error-message';
 import { useParams, useNavigate, useLocation } from 'react-router';
@@ -14,6 +13,7 @@ import { useForm, Controller, type Resolver } from 'react-hook-form';
 import { _AreaApi } from '@/pages/dashboard/locations/api/area.services';
 import { useFetchServices } from '@/pages/dashboard/vendor/hooks/service';
 import { _CategoryApi } from '@/pages/dashboard/categories/api/category.services';
+import { formatTranslated, type TranslatedValue } from '@/utils/format-translated';
 import {
   ShopSchema,
   type ShopFormValues,
