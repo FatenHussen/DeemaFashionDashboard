@@ -10,7 +10,15 @@ import { apiRoutes, axiosInstance } from '@/api';
 /** Builds FormData for create and update - logo included when user selects a new file */
 const buildFormDataPayload = (data: ShopCreateUpdatePayload): FormData => {
   const formData = new FormData();
-  formData.append('vendor_id', String(data.vendor_id));
+  if (typeof data.vendor_id === 'number' && Number.isFinite(data.vendor_id) && data.vendor_id > 0) {
+    formData.append('vendor_id', String(data.vendor_id));
+  }
+  appendOptionalText(formData, 'owner_name', data.owner_name);
+  appendOptionalText(formData, 'owner_phone', data.owner_phone);
+  appendOptionalText(formData, 'commercial_register', data.commercial_register);
+  appendOptionalText(formData, 'contract_date', data.contract_date);
+  appendOptionalText(formData, 'contract_number', data.contract_number);
+  appendContractDuration(formData, data.contract_duration_months);
   formData.append('name[ar]', data.name.ar);
   formData.append('name[en]', data.name.en);
   formData.append('description[ar]', data.description.ar);
@@ -61,6 +69,22 @@ const buildFormDataPayload = (data: ShopCreateUpdatePayload): FormData => {
   appendOptionalShopNumber(formData, 'delivery_max_hours', data.delivery_max_hours);
   return formData;
 };
+
+/** `undefined` omits the field. An empty string is stored as null by the API. */
+function appendOptionalText(
+  formData: FormData,
+  key: 'owner_name' | 'owner_phone' | 'commercial_register' | 'contract_date' | 'contract_number',
+  value: string | null | undefined
+) {
+  if (value === undefined) return;
+  formData.append(key, value == null ? '' : value);
+}
+
+/** `undefined` omits the field. `null` sends an empty value so the API stores null. */
+function appendContractDuration(formData: FormData, value: number | null | undefined) {
+  if (value === undefined) return;
+  formData.append('contract_duration_months', value == null ? '' : String(value));
+}
 
 /** `undefined` omits the field. `null` sends an empty value so the API can clear it. */
 function appendOptionalShopNumber(

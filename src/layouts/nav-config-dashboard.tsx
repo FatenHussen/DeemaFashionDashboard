@@ -204,10 +204,15 @@ export function getNavData(t: TFunction<'nav'>): NavSectionProps['data'] {
       items: [
         { title: t('users'), path: paths.dashboard.users, icon: ICONS.label, requiredPermission: 'user.view' },
         { title: t('affiliates'), path: paths.dashboard.affiliates, icon: ICONS.label, requiredPermission: 'user.view' },
-        { title: t('vendor'), path: paths.dashboard.vendor, icon: ICONS.ecommerce, requiredPermission: 'vendor.view' },
         { title: t('vendorUsers'), path: paths.dashboard.vendorUsers, icon: ICONS.job, requiredPermission: 'vendoruser.view' },
         { title: t('sellerRegistrations'), path: paths.dashboard.sellerRegistrations, icon: ICONS.file, requiredPermission: 'sellerregistration.view' },
         { title: t('shop'), path: paths.dashboard.shop, icon: ICONS.analytics, requiredPermission: 'shop.view' },
+        {
+          title: t('shopServicesNav'),
+          path: paths.dashboard.services,
+          icon: ICONS.course,
+          requiredPermission: 'service.view',
+        },
         {
           title: t('restaurantsNav'),
           path: paths.dashboard.restaurants,
@@ -354,7 +359,6 @@ export function getNavData(t: TFunction<'nav'>): NavSectionProps['data'] {
           requiredPermission: 'popupcampaign.view',
         },
         { title: t('promotionRequests'), path: paths.dashboard.promotionRequests, icon: ICONS.file, requiredPermission: 'promotionrequest.view' },
-        { title: t('services'), path: paths.dashboard.services, icon: ICONS.course, requiredPermission: 'service.view' },
       ],
     },
     /**

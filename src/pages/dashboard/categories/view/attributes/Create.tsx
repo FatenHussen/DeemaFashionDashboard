@@ -10,10 +10,8 @@ import { formatTranslated } from '@/utils/format-translated';
 import { useRef, useMemo, useEffect, useCallback } from 'react';
 import { useForm, useWatch, Controller, useFieldArray } from 'react-hook-form';
 import { _CategoryApi } from '@/pages/dashboard/categories/api/category.services';
-import { RHFInfiniteSelect } from '@/shared/components/hook-form/rhf-infinite-select';
-import { isRootCategory } from '@/pages/dashboard/categories/utils/category-cascade-shared';
 import { isColorCategoryAttribute } from '@/pages/dashboard/categories/utils/color-attribute';
-import { paginateSelectRowsLocal } from '@/pages/dashboard/categories/utils/build-parent-picker-options';
+import { CategoryLeafCascadeFields } from '@/pages/dashboard/categories/components/category-leaf-cascade-fields';
 import { CategoryAttributeColorValues } from '@/pages/dashboard/categories/components/category-attribute-color-values';
 import {
   CategoryAttributeSchema,
@@ -62,13 +60,14 @@ export default function CreatePage() {
     [t]
   );
 
-  const { data: flatForParent, dataUpdatedAt: flatParentDataUpdatedAt } = useQuery({
-    queryKey: ['categories', 'attribute-form-roots'],
-    queryFn: () =>
-      _CategoryApi.getListCategoriesPaginated({ page: 1, per_page: 500, parent_id: null }),
+  const {
+    data: flatItems = [],
+    dataUpdatedAt: flatParentDataUpdatedAt,
+    isFetched: flatParentFetched,
+  } = useQuery({
+    queryKey: ['categories', 'attribute-form-all'],
+    queryFn: () => _CategoryApi.getListAllCategoriesFlat({ per_page: 500 }),
   });
-
-  const flatItems = flatForParent?.data?.items ?? [];
 
   // Hooks for fetching and mutations
   const { data: categoryAttributeData, isLoading: isLoadingAttribute } =
@@ -94,6 +93,7 @@ export default function CreatePage() {
   const { handleSubmit, reset, control, setValue, getValues, formState } = methods;
   const loadedValuesKey = useRef('');
   const hydratedAttributeId = useRef<number | null>(null);
+  const categoryHydrated = useRef(false);
   const attributeType = useWatch({ control, name: 'type' });
   const nameEn = useWatch({ control, name: 'name.en' });
   const nameAr = useWatch({ control, name: 'name.ar' });
@@ -110,14 +110,25 @@ export default function CreatePage() {
     keyName: 'fieldKey',
   });
 
-  const rootCategoryFetcher = useCallback(
-    (page: number, limit: number) => {
-      const rows = flatItems
-        .filter((cat) => isRootCategory(cat))
-        .map((cat) => ({ id: cat.id, label: categoryListLabel(cat) }));
-      return Promise.resolve(paginateSelectRowsLocal(rows, page, limit));
+  const savedCategoryId = Number(categoryAttributeData?.data?.category_id);
+  const legacyRootCategoryId = Number(categoryAttributeData?.data?.root_category_id);
+  const hydrateLeafCategoryId = useMemo(() => {
+    if (!isEditMode) return null;
+    if (Number.isInteger(savedCategoryId) && savedCategoryId > 0) return savedCategoryId;
+    if (Number.isInteger(legacyRootCategoryId) && legacyRootCategoryId > 0) return legacyRootCategoryId;
+    return null;
+  }, [isEditMode, savedCategoryId, legacyRootCategoryId]);
+
+  const syncLeafCategory = useCallback(
+    (leafId: number) => {
+      const markDirty = categoryHydrated.current && leafId > 0;
+      if (leafId > 0) categoryHydrated.current = true;
+      setValue('category_id', leafId, {
+        shouldValidate: leafId > 0,
+        shouldDirty: markDirty,
+      });
     },
-    [flatItems]
+    [setValue]
   );
 
   // Fetch category attribute data if in edit mode
@@ -125,16 +136,24 @@ export default function CreatePage() {
     if (!isEditMode) {
       hydratedAttributeId.current = null;
       loadedValuesKey.current = '';
+      categoryHydrated.current = false;
       return;
     }
-    if (!categoryAttributeData?.data || isLoadingAttribute || flatItems.length === 0) return;
+    if (!categoryAttributeData?.data || isLoadingAttribute) return;
     const attribute = categoryAttributeData.data;
+    const hasSavedCategory = attribute.category_id != null && attribute.category_id > 0;
+    if (!hasSavedCategory && flatItems.length === 0) return;
     if (hydratedAttributeId.current === attribute.id && formState.isDirty) return;
 
-    const directId = attribute.category_id ?? attribute.root_category_id;
-    let categoryId = directId != null && directId > 0 ? directId : 0;
+    const savedId = Number(attribute.category_id);
+    let categoryId = Number.isInteger(savedId) && savedId > 0 ? savedId : 0;
     if (!categoryId) {
-      const target = attribute.category?.trim() ?? '';
+      const legacyRoot = Number(attribute.root_category_id);
+      if (Number.isInteger(legacyRoot) && legacyRoot > 0) categoryId = legacyRoot;
+    }
+    if (!categoryId) {
+      const target =
+        typeof attribute.category === 'string' ? attribute.category.trim() : '';
       const found = flatItems.find((cat) => categoryListLabel(cat).trim() === target);
       categoryId = found?.id ?? 0;
     }
@@ -196,12 +215,6 @@ export default function CreatePage() {
 
   const onSubmit = async (data: CategoryAttributeFormValues) => {
     try {
-      const selected = flatItems.find((cat) => cat.id === data.category_id);
-      if (selected && !isRootCategory(selected)) {
-        toast.error(t('form.attributeMustBeOnRoot'));
-        return;
-      }
-
       const live = getValues();
       const colorAttribute = isColorCategoryAttribute(live);
       const valuesKey = categoryAttributeValuesKey(live.values, colorAttribute);
@@ -239,7 +252,7 @@ export default function CreatePage() {
         await createCategoryAttributeMutation.mutateAsync(payload);
         toast.success(t('form.categoryAttributeCreatedSuccess'));
         if (submitActionRef.current === 'createNew') {
-          // Keep category so consecutive attributes for the same root are faster.
+          // Keep the chosen category so the next attribute can be saved on the same node.
           reset({
             ...defaultValues,
             category_id: data.category_id,
@@ -319,18 +332,16 @@ export default function CreatePage() {
               <Typography variant="caption" className="text-muted-foreground block mb-3">
                 {t('form.attributeCategoryHelper')}
               </Typography>
-              <RHFInfiniteSelect
-                name="category_id"
-                queryKey={[
-                  'categories',
-                  'infinite',
-                  'attribute-form',
-                  'roots',
-                  flatParentDataUpdatedAt ?? 0,
-                ]}
-                fetcher={rootCategoryFetcher}
-                placeholder={t('form.selectMainCategory')}
-                initialLabel={categoryAttributeData?.data?.category}
+              <CategoryLeafCascadeFields
+                t={t}
+                legacyMode={false}
+                flatItems={flatItems}
+                flatParentFetched={flatParentFetched}
+                flatParentDataUpdatedAt={flatParentDataUpdatedAt ?? 0}
+                hydrateLeafCategoryId={hydrateLeafCategoryId}
+                hydrationKey={id ?? 'new-attribute'}
+                onEffectiveLeafChange={syncLeafCategory}
+                allowAnyLevel
               />
             </Box>
 

@@ -230,6 +230,9 @@ export default function CreatePage() {
             </Typography>
           </Box>
           <Box className="p-6">
+            <Typography variant="caption" className="text-muted-foreground block mb-4">
+              {t('form.categoryDetailHelper')}
+            </Typography>
             {legacyCategoryCascade ? (
               <Box className="space-y-2">
                 <Typography variant="caption" className="text-muted-foreground block">

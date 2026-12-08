@@ -17,14 +17,14 @@ export interface CategoryAttributeValue {
 
 export interface CategoryAttributeData {
   id: number;
-  /** Root category the attribute is saved on (always a root — see root_category_id). */
+  /** Category the attribute was saved on. Any level in the tree, not only the root. */
   category_id?: number;
-  /** Same value as category_id; the attribute is always resolved/saved on the root. */
+  /** Tree root for display. Do not use this to load or cache the attribute list. */
   root_category_id?: number;
   name: string | { ar?: string; en?: string };
   category: string;
   type: string;
-  /** Values defined on the root; inherited by every subcategory. */
+  /** Values saved on this row. The list for a category also includes ancestors and descendants. */
   values?: CategoryAttributeValue[];
   is_active?: boolean;
 }
@@ -45,9 +45,9 @@ export interface CategoryAttributeListResponse {
 
 export interface CategoryAttributeDetailData {
   id: number;
-  /** Root category the attribute is saved on (always a root — see root_category_id). */
+  /** Category the attribute was saved on. Any level in the tree, not only the root. */
   category_id?: number;
-  /** Same value as category_id; the attribute is always resolved/saved on the root. */
+  /** Tree root for display. The attribute list is loaded by `category_id`, not this field. */
   root_category_id?: number;
   name: {
     ar: string;

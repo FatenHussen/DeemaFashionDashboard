@@ -96,6 +96,22 @@ const formatDate = (dateStr: string | null | undefined) => {
   });
 };
 
+function displayText(value: unknown): string {
+  if (value == null || value === false) return '';
+  if (typeof value === 'string' || typeof value === 'number') {
+    const text = String(value).trim();
+    return text === '—' || text === '-' ? '' : text;
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    if ('name' in record) return displayText(record.name);
+    const ar = typeof record.ar === 'string' ? record.ar.trim() : '';
+    const en = typeof record.en === 'string' ? record.en.trim() : '';
+    return ar || en;
+  }
+  return '';
+}
+
 function resolveMediaUrl(path: string | null | undefined): string | null {
   if (!path) return null;
   if (/^https?:\/\//i.test(path)) return path;
@@ -153,8 +169,10 @@ function Fields({
 function Field({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 break-words text-sm font-medium text-foreground">{value}</div>
+      <div className="break-words text-xs text-muted-foreground">{label}</div>
+      <div className="mt-1 whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-foreground">
+        {value}
+      </div>
     </div>
   );
 }
@@ -180,17 +198,17 @@ function MoneyLine({
 }) {
   return (
     <div
-      className={`flex items-baseline justify-between gap-4 py-2 ${emphasize ? 'mt-1 border-t border-border pt-3' : ''}`}
+      className={`flex items-start justify-between gap-4 py-2 ${emphasize ? 'mt-1 border-t border-border pt-3' : ''}`}
     >
       <span
-        className={
+        className={`min-w-0 flex-1 break-words leading-relaxed ${
           emphasize ? 'text-sm font-semibold text-foreground' : 'text-sm text-muted-foreground'
-        }
+        }`}
       >
         {label}
       </span>
       <span
-        className={`tabular-nums ${emphasize ? 'text-lg font-semibold text-foreground' : 'text-sm font-medium text-foreground'}`}
+        className={`shrink-0 text-end tabular-nums ${emphasize ? 'text-lg font-semibold text-foreground' : 'text-sm font-medium text-foreground'}`}
       >
         {value}
       </span>
@@ -201,7 +219,7 @@ function MoneyLine({
 // ----------------------------------------------------------------------
 
 export default function DetailsPage() {
-  const { t } = useTranslation('table');
+  const { t, i18n } = useTranslation('table');
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { data: orderResponse, isLoading, isError } = useFetchOrderById(id!);
@@ -359,6 +377,27 @@ export default function DetailsPage() {
     address?.lat != null && address?.lng != null
       ? `https://www.google.com/maps?q=${address.lat},${address.lng}`
       : null;
+  const addressComma = i18n.language?.startsWith('ar') ? '، ' : ', ';
+  const addressPlace = address
+    ? [
+        displayText(address.area),
+        displayText(address.street_name),
+        displayText(address.building_number)
+          ? `${t('orders.buildingNumber')} ${displayText(address.building_number)}`
+          : '',
+        displayText(address.floor_apartment)
+          ? `${t('orders.floorApartment')} ${displayText(address.floor_apartment)}`
+          : '',
+        displayText(address.nearest_landmark),
+      ]
+        .filter(Boolean)
+        .join(addressComma)
+    : '';
+  const addressLabel = address ? displayText(address.label) : '';
+  const addressLine =
+    addressLabel && addressPlace
+      ? `${addressLabel} — ${addressPlace}`
+      : addressLabel || addressPlace;
 
   return (
     <>
@@ -388,8 +427,10 @@ export default function DetailsPage() {
           </Button>
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <h1 className="truncate text-xl font-semibold text-foreground">{order.order_code}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">{formatDate(order.created_at)}</p>
+              <h1 className="break-words text-xl font-semibold text-foreground">{order.order_code}</h1>
+              <p className="mt-1 break-words text-sm text-muted-foreground">
+                {formatDate(order.created_at)}
+              </p>
             </div>
             <div className="flex items-center gap-4">
               <StatusBadge status={normalizedOrderStatus} label={statusLabel} />
@@ -531,8 +572,7 @@ export default function DetailsPage() {
         </Section>
 
         <Section title={t('orders.orderInformation')}>
-          <Fields>
-            <Field label={t('orders.orderCode')} value={order.order_code} />
+          <Fields columns="sm:grid-cols-2 xl:grid-cols-3">
             <Field
               label={t('orders.cartType')}
               value={<span className="capitalize">{order.cart_type}</span>}
@@ -544,82 +584,98 @@ export default function DetailsPage() {
             />
             <Field label={t('orders.totalQuantity')} value={order.total_quantity} />
             <Field label={t('orders.assignedBy')} value={order.assigned_by || '—'} />
-            <Field label={t('orders.createdAt')} value={formatDate(order.created_at)} />
           </Fields>
         </Section>
 
-        <Section title={t('orders.customer')}>
-          <Fields>
-            <Field label={t('orders.name')} value={order.user?.name || '—'} />
-            <Field
-              label={t('orders.phone')}
-              value={
-                order.user?.phone ? (
-                  <a href={`tel:${order.user.phone}`} className="hover:underline">
+        <section
+          className={`grid gap-x-8 gap-y-3 border-b border-border py-4 ${address ? 'lg:grid-cols-2' : ''}`}
+        >
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-foreground">{t('orders.customer')}</h2>
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm text-foreground">
+              <span className="font-medium">{order.user?.name || '—'}</span>
+              {order.user?.phone ? (
+                <>
+                  <span className="text-muted-foreground" aria-hidden>
+                    ·
+                  </span>
+                  <a
+                    href={`tel:${order.user.phone}`}
+                    dir="ltr"
+                    className="font-medium hover:underline"
+                  >
                     {order.user.phone}
                   </a>
-                ) : (
-                  '—'
-                )
-              }
-            />
-            <Field
-              label={t('orders.email')}
-              value={
-                order.user?.email ? (
-                  <a href={`mailto:${order.user.email}`} className="hover:underline">
+                </>
+              ) : null}
+              {order.user?.email ? (
+                <>
+                  <span className="text-muted-foreground" aria-hidden>
+                    ·
+                  </span>
+                  <a href={`mailto:${order.user.email}`} className="font-medium hover:underline">
                     {order.user.email}
                   </a>
-                ) : (
-                  '—'
-                )
-              }
-            />
-            <Field label={t('orders.memberSince')} value={formatDate(order.user?.created_at)} />
+                </>
+              ) : null}
+              {order.user?.created_at ? (
+                <>
+                  <span className="text-muted-foreground" aria-hidden>
+                    ·
+                  </span>
+                  <span className="text-muted-foreground">
+                    {t('orders.memberSince')} {formatDate(order.user.created_at)}
+                  </span>
+                </>
+              ) : null}
+            </p>
             {order.user?.affiliate?.is_affiliate ? (
-              <Field label={t('orders.affiliateId')} value={order.user.affiliate.affiliate_id} />
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {t('orders.affiliateId')} {order.user.affiliate.affiliate_id}
+              </p>
             ) : null}
-          </Fields>
-        </Section>
+          </div>
 
-        {address ? (
-          <Section
-            title={t('orders.deliveryAddress')}
-            action={
-              mapHref ? (
-                <a
-                  href={mapHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm font-medium text-primary hover:underline"
-                >
-                  {t('orders.openInMaps')}
-                </a>
-              ) : undefined
-            }
-          >
-            <Fields columns="sm:grid-cols-2 lg:grid-cols-3">
-              <Field label={t('orders.label')} value={address.label || '—'} />
-              <Field label={t('orders.area')} value={address.area || '—'} />
-              <Field label={t('orders.streetName')} value={address.street_name || '—'} />
-              <Field label={t('orders.buildingNumber')} value={address.building_number || '—'} />
-              <Field label={t('orders.floorApartment')} value={address.floor_apartment || '—'} />
-              <Field label={t('orders.nearestLandmark')} value={address.nearest_landmark || '—'} />
-              <Field
-                label={t('orders.contactPhone')}
-                value={
-                  address.contact_phone ? (
-                    <a href={`tel:${address.contact_phone}`} className="hover:underline">
+          {address ? (
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold text-foreground">
+                  {t('orders.deliveryAddress')}
+                </h2>
+                {mapHref ? (
+                  <a
+                    href={mapHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 text-sm font-medium text-primary hover:underline"
+                  >
+                    {t('orders.openInMaps')}
+                  </a>
+                ) : null}
+              </div>
+              <p className="mt-1 text-sm font-medium leading-relaxed text-foreground">
+                {addressLine ? <span>{addressLine}</span> : null}
+                {address.contact_phone ? (
+                  <>
+                    {addressLine ? (
+                      <span className="mx-1.5 text-muted-foreground" aria-hidden>
+                        ·
+                      </span>
+                    ) : null}
+                    <a
+                      href={`tel:${address.contact_phone}`}
+                      dir="ltr"
+                      className="hover:underline"
+                    >
                       {address.contact_phone}
                     </a>
-                  ) : (
-                    '—'
-                  )
-                }
-              />
-            </Fields>
-          </Section>
-        ) : null}
+                  </>
+                ) : null}
+                {!addressLine && !address.contact_phone ? '—' : null}
+              </p>
+            </div>
+          ) : null}
+        </section>
 
         {isTrackable && address?.lat != null && address?.lng != null ? (
           <Section title={t('orders.liveTracking')}>

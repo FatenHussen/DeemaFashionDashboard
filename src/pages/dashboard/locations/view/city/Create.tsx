@@ -1,10 +1,12 @@
-import { useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { useForm } from 'react-hook-form';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useParams, useNavigate } from 'react-router';
 import { Iconify } from '@/shared/components/iconify';
+import { formatTranslated } from '@/utils/format-translated';
+import { useFetchCurrencies } from '@/pages/dashboard/currencies/hooks/currency';
 import { _GovernorateApi } from '@/pages/dashboard/locations/api/governorate.services';
 import {
   useCreateCity,
@@ -30,10 +32,34 @@ import { RHFInfiniteSelect } from 'src/shared/components/hook-form/rhf-infinite-
 const governorateFetcher = (page: number, limit: number) =>
   _GovernorateApi.getListGovernorates({ page, per_page: limit }).then((r) => ({
     data: {
-      items: r.data.items.map((gov) => ({ id: gov.id, label: gov.name })),
+      items: r.data.items.map((gov) => ({ id: gov.id, label: formatTranslated(gov.name) })),
       pagination: r.data.pagination,
     },
   }));
+
+/** Western, Arabic-Indic, and Persian digits. An empty field is 0 (no tax). */
+function parseTaxInput(value: unknown): number {
+  const normalized = String(value ?? '')
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[,٬]/g, '')
+    .replace(/%/g, '')
+    .trim();
+  if (!normalized) return 0;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** Dashboard `exchange_rate` is units of that currency per 1 USD. */
+function localToUsd(local: number, rate: number): number {
+  const safeRate = rate > 0 ? rate : 1;
+  return Math.round((local / safeRate) * 1e6) / 1e6;
+}
+
+function usdToLocal(usd: number, rate: number): number {
+  const safeRate = rate > 0 ? rate : 1;
+  return Math.round(usd * safeRate * 100) / 100;
+}
 
 export default function CreatePage() {
   const { t } = useTranslation('table');
@@ -42,7 +68,7 @@ export default function CreatePage() {
   const isEditMode = !!id;
 
   // Hooks for fetching and mutations
-  const { data: cityData, isLoading: isLoadingCity } = useFetchCityById(id || '');
+  const { data: cityData, isLoading: isLoadingCity, isError: isCityError } = useFetchCityById(id || '');
   const createCityMutation = useCreateCity();
   const updateCityMutation = useUpdateCity();
 
@@ -61,21 +87,37 @@ export default function CreatePage() {
     defaultValues,
   });
 
-  const { handleSubmit, reset, watch } = methods;
+  const { handleSubmit, reset, watch, setValue } = methods;
   const watchedTaxType = watch('tax_type');
+  const taxValue = watch('tax_value');
+  const [formReady, setFormReady] = useState(!isEditMode);
+  const [sypDraft, setSypDraft] = useState<string | null>(null);
+  const { data: currencyResponse } = useFetchCurrencies(1, 100);
+  const sypCurrency = (currencyResponse?.data?.items ?? []).find(
+    (currency) => currency.is_active !== false && String(currency.code).toUpperCase() === 'SYP'
+  );
+  const sypRate = Number(sypCurrency?.exchange_rate);
+  const invoiceUsd = parseTaxInput(taxValue);
+  const sypFromInvoice = sypRate > 0 && invoiceUsd > 0 ? usdToLocal(invoiceUsd, sypRate) : 0;
 
-  // Fetch city data if in edit mode
+  // Fill the form once. A later refetch must not replace a tax value the admin already typed.
   useEffect(() => {
-    if (isEditMode && cityData && !isLoadingCity) {
-      const tax = resolveCityTaxFormValues(cityData);
-      reset({
-        name: cityData.name,
-        governorate_id: cityData.governorate?.id || 0,
-        tax_type: tax.tax_type,
-        tax_value: tax.tax_value,
-      });
+    if (!isEditMode || formReady) return;
+    if (isCityError) {
+      setFormReady(true);
+      return;
     }
-  }, [cityData, isEditMode, isLoadingCity, reset]);
+    if (!cityData || isLoadingCity) return;
+    const tax = resolveCityTaxFormValues(cityData);
+    reset({
+      name: cityData.name,
+      governorate_id: cityData.governorate?.id || 0,
+      tax_type: tax.tax_type,
+      tax_value: parseTaxInput(tax.tax_value),
+    });
+    setSypDraft(null);
+    setFormReady(true);
+  }, [cityData, formReady, isCityError, isEditMode, isLoadingCity, reset]);
 
   const isSubmitting = createCityMutation.isPending || updateCityMutation.isPending;
   const errorMessage =
@@ -134,7 +176,7 @@ export default function CreatePage() {
         title={isEditMode ? t('form.editCity') : t('form.createCity')}
         description={isEditMode ? t('form.editCityDesc') : t('form.createCityDesc')}
         isEditMode={isEditMode}
-        isLoading={isLoadingCity}
+        isLoading={isEditMode && !formReady}
         loadingText={t('form.loadingCity')}
         infoText={infoText}
         submitLabel={isEditMode ? t('form.updateCity') : t('form.createCitySubmit')}
@@ -224,15 +266,59 @@ export default function CreatePage() {
               </Typography>
               <RHFTextField
                 name="tax_value"
-                type="number"
-                placeholder={watchedTaxType === 'fixed' ? '1500' : '0'}
+                type="text"
+                inputMode="decimal"
+                placeholder={watchedTaxType === 'fixed' ? '0' : '0'}
                 helperText={
                   watchedTaxType === 'fixed'
                     ? t('form.cityTaxValueFixedHelper')
                     : t('form.cityTaxValuePercentHelper')
                 }
+                endAdornment={
+                  watchedTaxType === 'fixed' ? (
+                    <span className="text-sm font-medium">USD</span>
+                  ) : (
+                    <span className="text-sm font-medium">%</span>
+                  )
+                }
               />
             </Box>
+            {watchedTaxType === 'fixed' && sypRate > 0 ? (
+              <Box className="group md:col-span-2">
+                <Typography variant="subtitle2" className="mb-2 font-semibold text-foreground flex items-center gap-1.5">
+                  <Iconify icon="solar:wad-of-money-bold" className="text-amber-500" width={16} />
+                  {t('form.cityTaxValueSyp')}
+                  {sypCurrency?.symbol ? (
+                    <span className="text-sm font-medium text-muted-foreground">({sypCurrency.symbol})</span>
+                  ) : null}
+                </Typography>
+                <input
+                  value={sypDraft ?? (sypFromInvoice > 0 ? String(sypFromInvoice) : '')}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    setSypDraft(raw);
+                    const local = parseTaxInput(raw);
+                    setValue('tax_value', raw.trim() === '' ? 0 : localToUsd(local, sypRate), {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    });
+                  }}
+                  onBlur={() => setSypDraft(null)}
+                  inputMode="decimal"
+                  placeholder="0"
+                  className="h-10 w-full rounded-xl border border-border/70 bg-background/30 px-3.5 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/25"
+                />
+                <Typography variant="caption" className="mt-1.5 block text-muted-foreground">
+                  {t('form.cityTaxValueSypHelper', { rate: sypRate })}
+                  {invoiceUsd > 0
+                    ? ` ${t('form.cityTaxValueExchangePreview', {
+                        syp: sypDraft != null && sypDraft.trim() !== '' ? sypDraft : sypFromInvoice,
+                        usd: invoiceUsd,
+                      })}`
+                    : ''}
+                </Typography>
+              </Box>
+            ) : null}
           </Box>
         </Box>
       </CreateFormLayout>

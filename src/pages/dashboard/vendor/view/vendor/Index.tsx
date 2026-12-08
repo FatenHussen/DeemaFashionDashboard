@@ -84,11 +84,11 @@ export default function Page() {
           deletingId
         )}
         data={vendorData}
-        createPath="/vendor/create"
+        createPath="/shop/create"
         hasDetails
         detailsLink="/vendor/update"
         permissions={{
-          create: hasPermission('create', 'vendor'),
+          create: hasPermission('create', 'shop'),
           update: hasPermission('update', 'vendor'),
           delete: hasPermission('delete', 'vendor'),
         }}

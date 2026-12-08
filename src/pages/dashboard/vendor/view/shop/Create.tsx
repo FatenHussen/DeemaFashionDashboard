@@ -13,7 +13,6 @@ import { useParams, useNavigate, useLocation } from 'react-router';
 import { useForm, Controller, type Resolver } from 'react-hook-form';
 import { _AreaApi } from '@/pages/dashboard/locations/api/area.services';
 import { useFetchServices } from '@/pages/dashboard/vendor/hooks/service';
-import { _VendorApi } from '@/pages/dashboard/vendor/api/vendor.services';
 import { _CategoryApi } from '@/pages/dashboard/categories/api/category.services';
 import {
   ShopSchema,
@@ -29,8 +28,8 @@ import {
   type ShopData,
   type DaySchedule,
   type WorkingHours,
-  paymentMethodsFromShop,
   isPlatformDefaultShop,
+  paymentMethodsFromShop,
   normalizeShopTypeFromApi,
   normalizeShopPriceLevelFromApi,
 } from '@/pages/dashboard/vendor/types/shop.types';
@@ -44,14 +43,6 @@ import { RHFBadgeSelector } from 'src/shared/components/hook-form/rhf-badge-sele
 import { RHFInfiniteSelect } from 'src/shared/components/hook-form/rhf-infinite-select';
 
 // ----------------------------------------------------------------------
-
-const vendorFetcher = (page: number, limit: number) =>
-  _VendorApi.getListVendor({ page, limit }).then((r) => ({
-    data: {
-      items: r.data.items.map((vendor) => ({ id: vendor.id, label: vendor.name })),
-      pagination: r.data.pagination,
-    },
-  }));
 
 // Areas API loads all at once — fake single-page pagination
 const areaFetcherForShop = (_page: number, _limit: number) =>
@@ -186,6 +177,8 @@ function buildShopFormValuesFromApi(shop: ShopData): ShopFormValues {
   const nameValue = toBilingual(shop.name);
   const descriptionValue = toBilingual(shop.description);
   const addressValue = toBilingual(shop.address);
+  const vendor = shop.vendor;
+  const vendorId = Number(shop.vendor_id ?? vendor?.id ?? 0);
 
   const rawServices = shop.services ?? shop.service_ids ?? [];
   const serviceIds = rawServices
@@ -199,7 +192,14 @@ function buildShopFormValuesFromApi(shop: ShopData): ShopFormValues {
   );
 
   return {
-    vendor_id: Number(shop.vendor_id ?? shop.vendor?.id ?? 0),
+    vendor_id: Number.isFinite(vendorId) && vendorId > 0 ? vendorId : undefined,
+    owner_name: textOrEmpty(vendor?.owner_name),
+    owner_phone: textOrEmpty(vendor?.owner_phone),
+    commercial_register:
+      vendor?.commercial_register?.trim() || vendor?.commercial_register_number?.trim() || '',
+    contract_date: dateInputValue(vendor?.contract_date),
+    contract_number: textOrEmpty(vendor?.contract_number),
+    contract_duration_months: durationInputValue(vendor?.contract_duration_months),
     logo: null,
     name: nameValue,
     description: descriptionValue,
@@ -227,16 +227,43 @@ function buildShopFormValuesFromApi(shop: ShopData): ShopFormValues {
     min_order_amount: metricInputValue(shop.min_order_amount),
     delivery_min_hours: metricInputValue(shop.delivery_min_hours),
     delivery_max_hours: metricInputValue(shop.delivery_max_hours),
-    category_ids:
-      shop.category_ids?.length
-        ? shop.category_ids
-        : shop.categories?.map((c) => c.id).filter((id) => Number.isFinite(id) && id > 0) ?? [],
+    category_ids: Array.isArray(shop.category_ids)
+      ? shop.category_ids.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+      : [],
   };
+}
+
+function textOrEmpty(value: unknown): string {
+  if (value == null) return '';
+  return String(value);
+}
+
+function dateInputValue(value: unknown): string {
+  if (value == null) return '';
+  const match = String(value).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+}
+
+function durationInputValue(value: unknown): string {
+  if (value == null || value === '') return '';
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 ? String(n) : '';
 }
 
 /** Field groups validated before advancing each step (aligned with `steps` order). */
 const SHOP_STEP_VALIDATION_FIELDS: string[][] = [
-  ['vendor_id', 'name', 'description', 'logo', 'badges'],
+  [
+    'name',
+    'owner_name',
+    'owner_phone',
+    'commercial_register',
+    'contract_date',
+    'contract_number',
+    'contract_duration_months',
+    'description',
+    'logo',
+    'badges',
+  ],
   ['address', 'lat', 'lng'],
   ['phone', 'mobile', 'email'],
   ['working_hours'],
@@ -267,6 +294,14 @@ function optionalNumberFromInput(raw: string): number | null {
   return Number(trimmed);
 }
 
+/** Blank duration is stored as null. A value is a whole number of months, at least 1. */
+function contractDurationFromInput(raw: string | undefined): number | null {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  return Number.isInteger(n) && n >= 1 ? n : null;
+}
+
 export default function CreatePage() {
   const { t } = useTranslation('table');
   const { id } = useParams<{ id?: string }>();
@@ -294,15 +329,18 @@ export default function CreatePage() {
   }));
 
   const { data: categoryRows = [], isLoading: isLoadingCategories } = useQuery({
-    queryKey: ['categories', 'flat', 'shop-form', isRestaurantMode ? 'restaurant' : 'all'],
+    queryKey: ['categories', 'flat', 'shop-form', isRestaurantMode ? 'restaurant' : 'roots'],
     queryFn: () =>
       _CategoryApi.getListAllCategoriesFlat({
         per_page: 500,
         is_active: true,
-        ...(isRestaurantMode ? { is_restaurant: true } : {}),
+        ...(isRestaurantMode ? { is_restaurant: true } : { parent_id: null }),
       }),
   });
-  const categoryOptions = categoryRows.map((c) => ({
+  const rootCategoryRows = isRestaurantMode
+    ? categoryRows
+    : categoryRows.filter((c) => c.parent_id == null || c.is_root === true);
+  const categoryOptions = rootCategoryRows.map((c) => ({
     value: c.id,
     label: formatTranslated(c.name),
   }));
@@ -313,13 +351,17 @@ export default function CreatePage() {
   }));
 
   const shopRecord = shopData?.data;
-  const vendorSelectLabel =
-    isEditMode && shopRecord?.vendor ? formatTranslated(shopRecord.vendor.name) : undefined;
   const areaSelectLabel =
     isEditMode && shopRecord?.area ? formatTranslated(shopRecord.area.name) : undefined;
 
   const defaultValues: ShopFormValues = {
-    vendor_id: 0,
+    vendor_id: undefined,
+    owner_name: '',
+    owner_phone: '',
+    commercial_register: '',
+    contract_date: '',
+    contract_number: '',
+    contract_duration_months: '',
     logo: null,
     name: {
       ar: '',
@@ -416,8 +458,15 @@ export default function CreatePage() {
   const onSubmit = async (data: ShopFormValues) => {
     try {
       const includeDeliveryLimits = !data.is_default && data.shop_type !== 'service_provider';
+      const vendorId = data.vendor_id;
       const payload = {
-        vendor_id: data.vendor_id,
+        ...(isEditMode && typeof vendorId === 'number' && vendorId > 0 ? { vendor_id: vendorId } : {}),
+        owner_name: data.owner_name ?? '',
+        owner_phone: data.owner_phone ?? '',
+        commercial_register: data.commercial_register ?? '',
+        contract_date: (data.contract_date ?? '').trim(),
+        contract_number: data.contract_number ?? '',
+        contract_duration_months: contractDurationFromInput(data.contract_duration_months),
         logo:
           data.logo instanceof File ? await compressImage(data.logo) : undefined,
         name: {
@@ -610,29 +659,17 @@ export default function CreatePage() {
       content: (
         <ShopStepCanvas>
           <Box className="space-y-6">
-          {/* Vendor Selection */}
-          <Box className="group">
-            <Box className="flex items-center gap-2.5 mb-3">
-              <Box className="w-7 h-7 rounded-lg bg-muted border border-border/60 flex items-center justify-center">
-                <Iconify
-                  icon="solar:case-minimalistic-bold"
-                  className="text-muted-foreground"
-                  width={16}
-                  height={16}
-                />
-              </Box>
-              <Typography variant="subtitle2" className="font-semibold text-foreground">
-                {t('form.shopVendorFieldLabel')}
+          <Box className="rounded-xl border border-primary/20 bg-primary/[0.04] px-4 py-3">
+            <Typography variant="body2" className="text-foreground">
+              {isEditMode ? t('form.shopOwnerSavedOnVendor') : t('form.shopCreatesVendorHint')}
+            </Typography>
+            {isEditMode && shopRecord?.vendor ? (
+              <Typography variant="caption" className="text-muted-foreground mt-1 block">
+                {t('form.shopLinkedVendor', {
+                  name: formatTranslated(shopRecord.vendor.name, '—'),
+                })}
               </Typography>
-            </Box>
-            <RHFInfiniteSelect
-              name="vendor_id"
-              queryKey={['vendors', 'infinite', 'shop-form']}
-              fetcher={vendorFetcher}
-              placeholder={t('form.selectVendor')}
-              helperText={t('form.shopVendorOneShopHelper')}
-              initialLabel={vendorSelectLabel}
-            />
+            ) : null}
           </Box>
 
           {/* Shop Name - Bilingual */}
@@ -661,7 +698,7 @@ export default function CreatePage() {
                 helperText={
                   isRestaurantMode
                     ? t('form.restaurantVendorNameArHelper')
-                    : t('form.shopNameArHelper')
+                    : t('form.shopStoreNameHint')
                 }
                 className="transition-all duration-200"
               />
@@ -691,9 +728,73 @@ export default function CreatePage() {
                 helperText={
                   isRestaurantMode
                     ? t('form.restaurantVendorNameEnHelper')
-                    : t('form.shopNameEnHelper')
+                    : t('form.shopStoreNameHint')
                 }
                 className="transition-all duration-200"
+              />
+            </Box>
+          </Box>
+
+          <Box className="space-y-4">
+            <Box className="flex items-center gap-2.5">
+              <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                <Iconify icon="solar:user-rounded-bold" className="text-primary" width={16} height={16} />
+              </Box>
+              <Typography variant="subtitle2" className="font-semibold text-foreground">
+                {t('form.shopOwnerSection')}
+              </Typography>
+            </Box>
+            <Box className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <RHFTextField
+                name="owner_name"
+                label={t('form.vendorOwnerNameField')}
+                placeholder={t('form.ownerNamePlaceholder')}
+                helperText={t('form.shopOwnerNameHelper')}
+              />
+              <RHFTextField
+                name="owner_phone"
+                label={t('form.vendorOwnerPhoneField')}
+                placeholder={t('form.ownerPhonePlaceholder')}
+                helperText={t('form.shopOwnerPhoneHelper')}
+              />
+              <RHFTextField
+                name="commercial_register"
+                label={t('form.vendorCommercialRegisterField')}
+                placeholder={t('form.commercialRegisterPlaceholder')}
+                helperText={t('form.shopCommercialRegisterHelper')}
+              />
+            </Box>
+          </Box>
+
+          <Box className="space-y-4">
+            <Box className="flex items-center gap-2.5">
+              <Box className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                <Iconify icon="solar:bill-list-bold" className="text-primary" width={16} height={16} />
+              </Box>
+              <Typography variant="subtitle2" className="font-semibold text-foreground">
+                {t('form.shopContractSection')}
+              </Typography>
+            </Box>
+            <Box className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <RHFTextField
+                name="contract_number"
+                label={t('form.vendorContractNumberField')}
+                placeholder={t('form.contractNumberPlaceholder')}
+                helperText={t('form.shopContractNumberHelper')}
+              />
+              <RHFTextField
+                name="contract_date"
+                type="date"
+                label={t('form.vendorContractDateField')}
+                helperText={t('form.shopContractDateHelper')}
+              />
+              <RHFTextField
+                name="contract_duration_months"
+                type="text"
+                inputMode="numeric"
+                label={t('form.vendorContractDurationMonthsField')}
+                placeholder={t('form.contractDurationPlaceholder')}
+                helperText={t('form.shopContractDurationHelper')}
               />
             </Box>
           </Box>
@@ -1247,8 +1348,11 @@ export default function CreatePage() {
                         )
                       }
                       placeholder={t('form.selectServices')}
-                      isDisabled={serviceOptions.length === 0}
+                      noOptionsMessage={t('form.shopServicesEmpty')}
                     />
+                    <Typography variant="caption" className="text-muted-foreground mt-1 block">
+                      {t('form.shopServicesHelper')}
+                    </Typography>
                     {error?.message && (
                       <Typography variant="caption" className="text-destructive mt-1 block">
                         {error.message}

@@ -1,7 +1,7 @@
 import type { RouteObject } from 'react-router';
 
 import { Suspense } from 'react';
-import { Outlet } from 'react-router';
+import { Outlet, Navigate } from 'react-router';
 import { RequirePermission } from '@/auth/components/require-permission';
 import { WARRANTY_PERMISSION } from '@/pages/dashboard/warranties/permissions';
 import { FLASH_SALE_PERMISSION } from '@/pages/dashboard/flash-sales/permissions';
@@ -510,11 +510,7 @@ export const dashboardRoutes: RouteObject[] = [
       },
       {
         path: 'create',
-        element: (
-          <RequirePermission permission="vendor.create">
-            <VendorCreatePage />
-          </RequirePermission>
-        ),
+        element: <Navigate to="/shop/create" replace />,
       },
       {
         path: 'update/:id',

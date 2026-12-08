@@ -137,7 +137,8 @@ export async function persistVariantShade(args: {
     rows.push({ name: colorName, color_id: colorId });
   }
 
-  const categoryId = positiveId(attribute.category_id ?? attribute.root_category_id);
+  // Write back to the category the attribute was saved on. `root_category_id` is metadata only.
+  const categoryId = positiveId(attribute.category_id);
   if (categoryId == null) throw new Error('attribute category is missing');
 
   const saved = await _CategoryAttributeApi.updateCategoryAttribute(args.attributeId, {

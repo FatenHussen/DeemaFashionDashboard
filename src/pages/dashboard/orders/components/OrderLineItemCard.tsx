@@ -23,8 +23,6 @@ import { toDisplayString } from 'src/utils/to-display-string';
 
 import { CONFIG } from 'src/global-config';
 
-const EMPTY_META = '—';
-
 // ----------------------------------------------------------------------
 
 function resolveMediaUrl(path: string | null | undefined): string | null {
@@ -84,8 +82,8 @@ async function copyText(value: string, successMessage: string) {
 
 function MetaRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[9rem_minmax(0,1fr)]">
-      <dt className="pt-px text-muted-foreground">{label}</dt>
+    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] leading-5">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 font-medium text-foreground">{children}</dd>
     </div>
   );
@@ -127,7 +125,7 @@ export type OrderLineItemCardProps = {
 };
 
 const selectClassName =
-  'h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50';
+  'h-8 w-44 max-w-full rounded-lg border border-input bg-background px-2.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function OrderLineItemCard({
   item,
@@ -185,7 +183,7 @@ export function OrderLineItemCard({
   const hasNotes = Boolean(item.delivery_time) || Boolean(item.note);
 
   return (
-    <article className="border-b border-border py-5 last:border-b-0">
+    <article className="border-b border-border py-3.5 last:border-b-0">
       <div className="flex items-start gap-3.5">
         <div className="relative shrink-0">
           {imgSrc ? (
@@ -227,13 +225,11 @@ export function OrderLineItemCard({
             </div>
           </div>
 
-          <dl className="mt-3 space-y-1.5 border-t border-border/60 pt-3">
-            <MetaRow label={t('orders.itemShop')}>
-              {shopLabel || EMPTY_META}
-            </MetaRow>
+          <dl className="mt-1.5 flex w-fit max-w-full flex-col gap-0.5">
+            {shopLabel ? <MetaRow label={t('orders.itemShop')}>{shopLabel}</MetaRow> : null}
 
-            <MetaRow label={t('orders.itemProductId')}>
-              {productId != null ? (
+            {productId != null ? (
+              <MetaRow label={t('orders.itemProductId')}>
                 <span className="inline-flex items-center gap-1">
                   <Link
                     to={paths.dashboard.product.details(productId)}
@@ -246,54 +242,50 @@ export function OrderLineItemCard({
                   <button
                     type="button"
                     onClick={() => void copyText(String(productId), copiedLabel)}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="inline-flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     aria-label={copiedLabel}
                     title={copiedLabel}
                   >
-                    <Iconify icon="solar:copy-bold" width={14} />
+                    <Iconify icon="solar:copy-bold" width={13} />
                   </button>
                 </span>
-              ) : (
-                EMPTY_META
-              )}
-            </MetaRow>
+              </MetaRow>
+            ) : null}
 
-            <MetaRow label={t('orders.itemSku')}>
-              {skuLabel ? (
+            {skuLabel ? (
+              <MetaRow label={t('orders.itemSku')}>
                 <CopyableValue value={skuLabel} copiedLabel={copiedLabel} mono />
-              ) : (
-                EMPTY_META
-              )}
-            </MetaRow>
+              </MetaRow>
+            ) : null}
 
-            <MetaRow label={t('orders.itemSpecifications')}>
-              {optionLabels.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
+            {optionLabels.length > 0 ? (
+              <MetaRow label={t('orders.itemSpecifications')}>
+                <div className="flex flex-wrap gap-1">
                   {optionLabels.map((label) => (
                     <span
                       key={label}
-                      className="inline-flex items-center rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground"
+                      className="inline-flex items-center rounded-md border border-border/70 bg-muted/40 px-1.5 py-0.5 text-xs font-medium text-foreground"
                     >
                       {label}
                     </span>
                   ))}
                 </div>
-              ) : (
-                EMPTY_META
-              )}
-            </MetaRow>
+              </MetaRow>
+            ) : null}
 
             {modelLabel ? (
               <MetaRow label={t('orders.itemModel')}>{modelLabel}</MetaRow>
             ) : null}
 
-            <MetaRow label={t('orders.itemStock')}>
-              {stock != null ? <span className="tabular-nums">{stock}</span> : EMPTY_META}
-            </MetaRow>
+            {stock != null ? (
+              <MetaRow label={t('orders.itemStock')}>
+                <span className="tabular-nums">{stock}</span>
+              </MetaRow>
+            ) : null}
           </dl>
 
           {hasCommerceMeta ? (
-            <dl className="mt-3 space-y-1.5 border-t border-border/60 pt-3">
+            <dl className="mt-2.5 flex w-fit max-w-full flex-col gap-1 border-t border-border/60 pt-2.5">
               {hasDistinctFinalUnit(item) ? (
                 <MetaRow label={t('orders.itemFinalUnitLabel')}>{itemFinalUnitLabel(item)}</MetaRow>
               ) : null}
@@ -346,7 +338,7 @@ export function OrderLineItemCard({
           ) : null}
 
           {hasNotes ? (
-            <dl className="mt-3 space-y-1.5 border-t border-border/60 pt-3">
+            <dl className="mt-2.5 flex w-fit max-w-full flex-col gap-1 border-t border-border/60 pt-2.5">
               {item.delivery_time ? (
                 <MetaRow label={t('orders.itemDeliveryWindow')}>{item.delivery_time}</MetaRow>
               ) : null}
@@ -360,40 +352,33 @@ export function OrderLineItemCard({
             </dl>
           ) : null}
 
-          <div className="mt-3 flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {t('orders.itemStatusSelect')}
-              </span>
-              <span
-                className={`inline-flex max-w-[10rem] truncate rounded-md px-2 py-0.5 text-xs font-semibold ${statusTone[st] ?? 'bg-muted text-muted-foreground'}`}
-              >
-                {getStatusLabel(item.status)}
-              </span>
-            </div>
-
-            <div className="flex min-w-0 items-center gap-2 sm:w-[14rem]">
-              <select
-                value={st}
-                onChange={(e) => onItemStatusChange(item.id, e.target.value as OrderStatus)}
-                className={selectClassName}
-                disabled={itemStatusPending || !parsedItemStatus}
-                aria-label={t('orders.itemStatusSelect')}
-              >
-                {itemStatusOptions.map((s) => (
-                  <option key={s} value={s}>
-                    {getStatusLabel(s)}
-                  </option>
-                ))}
-              </select>
-              {itemStatusPending ? (
-                <Iconify
-                  icon="solar:refresh-bold"
-                  width={16}
-                  className="shrink-0 animate-spin text-muted-foreground"
-                />
-              ) : null}
-            </div>
+          <div className="mt-2 flex w-fit max-w-full flex-wrap items-center gap-2">
+            <span className="text-[13px] text-muted-foreground">{t('orders.itemStatusSelect')}</span>
+            <span
+              className={`inline-flex max-w-[10rem] truncate rounded-md px-2 py-0.5 text-xs font-semibold ${statusTone[st] ?? 'bg-muted text-muted-foreground'}`}
+            >
+              {getStatusLabel(item.status)}
+            </span>
+            <select
+              value={st}
+              onChange={(e) => onItemStatusChange(item.id, e.target.value as OrderStatus)}
+              className={selectClassName}
+              disabled={itemStatusPending || !parsedItemStatus}
+              aria-label={t('orders.itemStatusSelect')}
+            >
+              {itemStatusOptions.map((s) => (
+                <option key={s} value={s}>
+                  {getStatusLabel(s)}
+                </option>
+              ))}
+            </select>
+            {itemStatusPending ? (
+              <Iconify
+                icon="solar:refresh-bold"
+                width={16}
+                className="shrink-0 animate-spin text-muted-foreground"
+              />
+            ) : null}
           </div>
         </div>
       </div>

@@ -7,12 +7,8 @@ import { formatTranslated } from '@/utils/format-translated';
 import { TableActiveBadge } from '@/shared/components/table-status-badges';
 import { createToggleColumn } from '@/shared/ui/table-data/data-table-toggle-cell';
 import { DataTableRowActions } from '@/shared/ui/table-data/data-table-row-actions';
+import { normalizeShopTypeFromApi } from '@/pages/dashboard/vendor/types/shop.types';
 import { DataTableColumnHeader } from '@/shared/ui/table-data/data-table-column-header';
-import {
-  formatShopMetric,
-  isPlatformDefaultShop,
-  normalizeShopTypeFromApi,
-} from '@/pages/dashboard/vendor/types/shop.types';
 
 // Schema for shop validation
 const ShopSchema = z
@@ -129,80 +125,6 @@ function PillStatusBadge({ label, variant }: { label: string; variant: PillStatu
   );
 }
 
-function DeliveryLimitCell({
-  row,
-  field,
-  fromSettingsLabel,
-  emptyLabel,
-}: {
-  row: ShopFormValues;
-  field: 'min_order_amount' | 'delivery_min_hours' | 'delivery_max_hours';
-  fromSettingsLabel: string;
-  emptyLabel: string;
-}) {
-  if (isPlatformDefaultShop(row)) {
-    return <span className="text-xs text-muted-foreground">{fromSettingsLabel}</span>;
-  }
-  const label = formatShopMetric(row[field]);
-  return (
-    <span className="text-sm font-medium tabular-nums text-foreground">
-      {label ?? emptyLabel}
-    </span>
-  );
-}
-
-function deliveryLimitColumns(t: TFunction<'table'>): ColumnDef<ShopFormValues>[] {
-  const fromSettingsLabel = t('form.shopDeliveryFromSettings');
-  const emptyLabel = t('form.emptyEmDash');
-  return [
-    {
-      id: 'min_order_amount',
-      accessorKey: 'min_order_amount',
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('columns.minOrderAmount')} />
-      ),
-      cell: ({ row }) => (
-        <DeliveryLimitCell
-          row={row.original}
-          field="min_order_amount"
-          fromSettingsLabel={fromSettingsLabel}
-          emptyLabel={emptyLabel}
-        />
-      ),
-    },
-    {
-      id: 'delivery_min_hours',
-      accessorKey: 'delivery_min_hours',
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('columns.deliveryMinHours')} />
-      ),
-      cell: ({ row }) => (
-        <DeliveryLimitCell
-          row={row.original}
-          field="delivery_min_hours"
-          fromSettingsLabel={fromSettingsLabel}
-          emptyLabel={emptyLabel}
-        />
-      ),
-    },
-    {
-      id: 'delivery_max_hours',
-      accessorKey: 'delivery_max_hours',
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title={t('columns.deliveryMaxHours')} />
-      ),
-      cell: ({ row }) => (
-        <DeliveryLimitCell
-          row={row.original}
-          field="delivery_max_hours"
-          fromSettingsLabel={fromSettingsLabel}
-          emptyLabel={emptyLabel}
-        />
-      ),
-    },
-  ];
-}
-
 export const shopColumns = (
   permissions: {
     update: boolean;
@@ -219,7 +141,7 @@ export const shopColumns = (
     viewDetailsBase?: string;
     editItemBase?: string;
   },
-  options?: { hideShopTypeColumn?: boolean; hideDeliveryLimitColumns?: boolean }
+  options?: { hideShopTypeColumn?: boolean }
 ): ColumnDef<ShopFormValues>[] => [
   {
     id: 'name',
@@ -249,47 +171,6 @@ export const shopColumns = (
       </div>
     ),
   },
-  {
-    id: 'vendor',
-    accessorKey: 'vendor',
-    header: ({ column }) => <DataTableColumnHeader column={column} title={t('columns.vendor')} />,
-    cell: ({ row }) => {
-      const vendorName = formatTranslated(row.original.vendor?.name) || row.original.vendor_id || '-';
-      return (
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-muted border border-border/60 flex items-center justify-center flex-shrink-0">
-            <Iconify icon="solar:case-minimalistic-bold" className="text-muted-foreground" width={14} height={14} />
-          </div>
-          <span className="text-sm font-medium text-foreground truncate">{vendorName}</span>
-        </div>
-      );
-    },
-  },
-  {
-    id: 'categories',
-    accessorKey: 'categories',
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title={t('form.shopCategoriesSection')} />
-    ),
-    cell: ({ row }) => {
-      const cats = row.original.categories;
-      if (!Array.isArray(cats) || cats.length === 0) {
-        return <span className="text-sm text-muted-foreground">—</span>;
-      }
-      return (
-        <div className="flex flex-wrap gap-1 max-w-[220px]">
-          {cats.map((c) => (
-            <span
-              key={c.id}
-              className="inline-flex rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground"
-            >
-              {formatTranslated(c.name) || `#${c.id}`}
-            </span>
-          ))}
-        </div>
-      );
-    },
-  },
   ...(options?.hideShopTypeColumn
     ? []
     : [
@@ -317,57 +198,6 @@ export const shopColumns = (
           },
         } satisfies ColumnDef<ShopFormValues>,
       ]),
-  ...(options?.hideDeliveryLimitColumns
-    ? []
-    : deliveryLimitColumns(t)),
-  {
-    id: 'rating',
-    accessorKey: 'average_rating',
-    header: ({ column }) => <DataTableColumnHeader column={column} title={t('columns.rating')} />,
-    cell: ({ row }) => {
-      const rating = row.original.average_rating || 0;
-      const reviewsCount = row.original.ratings_count || 0;
-      const filledStars = Math.floor(rating);
-      const hasHalfStar = rating % 1 >= 0.5;
-      
-      return (
-        <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-0.5">
-            {[...Array(5)].map((_, i) => {
-              const isFilled = i < filledStars;
-              const isHalf = i === filledStars && hasHalfStar;
-              
-              return (
-                <div
-                  key={i}
-                  className={`w-3.5 h-3.5 ${
-                    isFilled
-                      ? 'text-amber-500'
-                      : isHalf
-                        ? 'text-amber-500/50'
-                        : 'text-muted-foreground/30'
-                  }`}
-                >
-                  <Iconify 
-                    icon={isFilled ? 'eva:star-fill' : isHalf ? 'eva:star-fill' : 'eva:star-outline'} 
-                    width={14} 
-                    height={14} 
-                    className={isFilled || isHalf ? 'fill-current' : ''}
-                  />
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-sm font-semibold text-foreground">{rating.toFixed(1)}</span>
-            <span className="text-xs text-muted-foreground">
-              ({reviewsCount})
-            </span>
-          </div>
-        </div>
-      );
-    },
-  },
   {
     id: 'is_open_now',
     accessorKey: 'is_open_now',
@@ -383,28 +213,6 @@ export const shopColumns = (
     },
   },
   {
-    id: 'email',
-    accessorKey: 'email',
-    header: ({ column }) => <DataTableColumnHeader column={column} title={t('columns.email')} />,
-    cell: ({ row }) => (
-      <div className="flex items-center gap-2 min-w-0">
-        <Iconify icon="solar:letter-bold" className="text-muted-foreground flex-shrink-0" width={16} height={16} />
-        <span className="text-sm text-muted-foreground truncate">{row.original.email || '-'}</span>
-      </div>
-    ),
-  },
-  {
-    id: 'phone',
-    accessorKey: 'phone',
-    header: ({ column }) => <DataTableColumnHeader column={column} title={t('columns.phone')} />,
-    cell: ({ row }) => (
-      <div className="flex items-center gap-2 min-w-0">
-        <Iconify icon="solar:phone-bold" className="text-muted-foreground flex-shrink-0" width={16} height={16} />
-        <span className="text-sm text-muted-foreground truncate">{row.original.phone || '-'}</span>
-      </div>
-    ),
-  },
-  {
     id: 'status',
     accessorKey: 'is_active',
     header: ({ column }) => <DataTableColumnHeader column={column} title={t('columns.status')} />,
@@ -418,17 +226,6 @@ export const shopColumns = (
         />
       );
     },
-  },
-  {
-    id: 'created_at',
-    accessorKey: 'created_at',
-    header: ({ column }) => <DataTableColumnHeader column={column} title={t('columns.createdAt')} />,
-    cell: ({ row }) => (
-      <div className="flex items-center gap-2">
-        <Iconify icon="solar:calendar-date-bold" className="text-muted-foreground flex-shrink-0" width={16} height={16} />
-        <span className="text-sm text-muted-foreground">{row.original.created_at}</span>
-      </div>
-    ),
   },
   ...(permissions.update
     ? [createToggleColumn<ShopFormValues>({ entityType: 'shop' })]

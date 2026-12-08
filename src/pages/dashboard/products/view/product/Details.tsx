@@ -17,7 +17,6 @@ import { resolveStorageImageUrl } from '@/utils/shop-variant-image';
 import { iconArtworkSrc } from '@/pages/dashboard/icons/utils/icon-artwork';
 import { useActiveColorCatalog } from '@/pages/dashboard/colors/hooks/color';
 import { useFetchProductById } from '@/pages/dashboard/products/hooks/product';
-import { useRootCategoryId } from '@/pages/dashboard/categories/hooks/category';
 import { useFetchCurrencies } from '@/pages/dashboard/currencies/hooks/currency';
 import { useUpdateProductVariant } from '@/pages/dashboard/products/hooks/product-variant';
 import { isColorCategoryAttribute } from '@/pages/dashboard/categories/utils/color-attribute';
@@ -779,13 +778,16 @@ export default function DetailsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { data: productResponse, isLoading, error, refetch } = useFetchProductById(id || '');
-  const productCategoryId = Number((productResponse as { category?: { id?: number } } | undefined)?.category?.id) || 0;
-  const { data: rootCategoryId } = useRootCategoryId(productCategoryId || undefined);
+  const productRecord = productResponse as
+    | { category_id?: number; category?: { id?: number } }
+    | undefined;
+  const productCategoryId =
+    Number(productRecord?.category_id || productRecord?.category?.id) || 0;
   const { data: categoryAttributesAll } = useFetchCategoryAttributes(
     {
       page: 1,
       per_page: 100,
-      category_id: rootCategoryId,
+      category_id: productCategoryId > 0 ? productCategoryId : undefined,
     },
     { requireCategoryId: true }
   );

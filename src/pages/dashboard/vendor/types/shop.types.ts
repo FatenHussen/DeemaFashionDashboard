@@ -196,7 +196,17 @@ export interface DaySchedule {
 }
 
 export interface ShopCreateUpdatePayload {
-  vendor_id: number;
+  /** Sent on edit only, when it is a number greater than 0. Create omits it so the API creates the vendor. */
+  vendor_id?: number;
+  /** Saved on the vendor. Empty string is stored as null. */
+  owner_name?: string;
+  owner_phone?: string;
+  commercial_register?: string;
+  /** `YYYY-MM-DD` when set. */
+  contract_date?: string;
+  contract_number?: string;
+  /** Integer ≥ 1 when set. `null` clears the value. */
+  contract_duration_months?: number | null;
   /** New image file only. Omit (undefined) on update to keep the current logo — do not send the old URL as text. */
   logo?: File | null;
   name: {

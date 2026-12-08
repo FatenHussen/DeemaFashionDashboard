@@ -728,14 +728,13 @@ export default function CreatePage() {
   const navigate = useNavigate();
   const isEditMode = !!id;
 
-  const [mainCategoryId, setMainCategoryId] = useState(0);
   /** Create mode: gate form until user picks retail vs restaurant. Edit mode: true once product loads. */
   const [hasSelectedProductType, setHasSelectedProductType] = useState(isEditMode);
   const restaurantShopMetaRef = useRef<Map<number, { vendorId: number }>>(new Map());
   const prevIsRestaurantToggleRef = useRef<boolean | null>(null);
   /** Detect genuine (non-hydration) category changes to clear dependent state. */
-  const prevMainCategoryIdRef = useRef<number | null>(null);
   const prevCategoryIdRef = useRef<number | null>(null);
+  const loadedProductCategoryRef = useRef<number | null>(null);
   /** Extra categories to load "bought with" suggestions (merged with main product category). */
   const [boughtWithExtraCategoryIds, setBoughtWithExtraCategoryIds] = useState<number[]>([]);
   /** Create-mode default: Syria sale country label for the infinite select. */
@@ -895,9 +894,8 @@ export default function CreatePage() {
   }, [currenciesReady, usdCurrency, priceWatch, setValue]);
 
   useEffect(() => {
-    setMainCategoryId(0);
-    prevMainCategoryIdRef.current = null;
     prevCategoryIdRef.current = null;
+    loadedProductCategoryRef.current = null;
   }, [id]);
 
   const categoryId = watch('category_id');
@@ -1010,7 +1008,6 @@ export default function CreatePage() {
     }
     if (prevIsRestaurantToggleRef.current === isRestaurantToggle) return;
     prevIsRestaurantToggleRef.current = isRestaurantToggle;
-    setMainCategoryId(0);
     setValue('category_id', 0);
     setValue('variants', []);
     setValue('shop_variants', []);
@@ -1165,19 +1162,28 @@ export default function CreatePage() {
     [setValue]
   );
 
-  /** Root category changed (not the initial edit-mode hydration) — its attributes no longer match existing variants. */
-  useEffect(() => {
-    const prev = prevMainCategoryIdRef.current;
-    if (prev !== null && prev !== 0 && prev !== mainCategoryId) {
-      setValue('variants', []);
-    }
-    prevMainCategoryIdRef.current = mainCategoryId;
-  }, [mainCategoryId, setValue]);
-
-  /** Effective category (any level) changed (not the initial edit-mode hydration) — clear category-specific state. */
+  /**
+   * Selected category changed after hydration. Attributes and product details
+   * are the cumulative set for that id, so a sibling branch must not keep the previous set.
+   */
   useEffect(() => {
     const prev = prevCategoryIdRef.current;
-    if (prev !== null && prev !== 0 && prev !== categoryId) {
+    const next = Number(categoryId) || 0;
+    const savedCategoryId = Number(productResponse?.category?.id) || 0;
+    const isHydratingSavedCategory =
+      isEditMode &&
+      savedCategoryId > 0 &&
+      next === savedCategoryId &&
+      loadedProductCategoryRef.current !== savedCategoryId;
+
+    if (isHydratingSavedCategory) {
+      loadedProductCategoryRef.current = savedCategoryId;
+      prevCategoryIdRef.current = next;
+      return;
+    }
+
+    if (prev !== null && prev !== 0 && prev !== next) {
+      setValue('variants', []);
       setValue('category_details', []);
       if (isRestaurantToggle) {
         setValue('shop_id', 0);
@@ -1186,8 +1192,8 @@ export default function CreatePage() {
         restaurantShopMetaRef.current.clear();
       }
     }
-    prevCategoryIdRef.current = categoryId;
-  }, [categoryId, isRestaurantToggle, setValue]);
+    prevCategoryIdRef.current = next;
+  }, [categoryId, isEditMode, isRestaurantToggle, productResponse?.category?.id, setValue]);
 
   const syncSelectedCategory = useCallback(
     (selectedCategoryId: number) => {
@@ -1196,13 +1202,16 @@ export default function CreatePage() {
     [setValue]
   );
 
-  // Attributes always come from the root (level 1), even if the product is saved on a parent or leaf.
+  // Attributes for the selected category: that node, its ancestors, and its descendants.
+  const selectedCategoryId = categoryId ? Number(categoryId) : 0;
+  const savedProductCategoryId = Number(productResponse?.category?.id) || 0;
+  // Refetch for the deepest selected category. Do not key this by the tree root — siblings differ.
   const { data: categoryAttributesAll, isLoading: isLoadingAttributes } =
     useFetchCategoryAttributes(
       {
         page: 1,
         per_page: 100,
-        category_id: mainCategoryId ? Number(mainCategoryId) : undefined,
+        category_id: selectedCategoryId > 0 ? selectedCategoryId : undefined,
       },
       { requireCategoryId: true }
     );
@@ -1215,9 +1224,17 @@ export default function CreatePage() {
             (categoryAttributesAll?.data as { data?: unknown[] } | undefined)?.data ??
             []
         ),
-        productResponse?.variants ?? []
+        isEditMode && savedProductCategoryId > 0 && savedProductCategoryId === selectedCategoryId
+          ? (productResponse?.variants ?? [])
+          : []
       ),
-    [categoryAttributesAll, productResponse?.variants]
+    [
+      categoryAttributesAll,
+      isEditMode,
+      productResponse?.variants,
+      savedProductCategoryId,
+      selectedCategoryId,
+    ]
   );
 
   const { data: originCountriesRaw } = useQuery({
@@ -2575,9 +2592,11 @@ export default function CreatePage() {
               hydrationKey={categoryHydrationKey}
               onEffectiveLeafChange={syncSelectedCategory}
               isRestaurant={categoryRestaurantFilter}
-              onMainCategoryChange={setMainCategoryId}
               allowAnyLevel
             />
+            <Typography variant="caption" className="text-muted-foreground block">
+              {t('form.productCategoryCascadeHelper')}
+            </Typography>
 
             {isRestaurantToggle && categoryId > 0 ? (
               <Box className="group">
@@ -3479,6 +3498,9 @@ export default function CreatePage() {
               </Button>
             )}
           </Box>
+          <Typography variant="caption" className="text-muted-foreground mb-4 block">
+            {t('form.categoryDetailHelper')}
+          </Typography>
 
           {!categoryId || categoryId === 0 ? (
             <Typography variant="body2" className="text-muted-foreground">
@@ -3957,8 +3979,13 @@ export default function CreatePage() {
               {t('form.variantsAttributesTitle')}
             </Typography>
           </Box>
+          {categoryId && categoryId !== 0 ? (
+            <Typography variant="body2" className="text-muted-foreground">
+              {t('form.rootAttributesInheritedHint')}
+            </Typography>
+          ) : null}
 
-          {!mainCategoryId || mainCategoryId === 0 ? (
+          {!categoryId || categoryId === 0 ? (
             <Typography variant="body2" className="text-muted-foreground">
               {t('form.selectCategoryFirstAttributes')}
             </Typography>

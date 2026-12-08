@@ -55,7 +55,37 @@ const WorkingHoursSchema = zod.object({
 });
 
 export const ShopSchema = zod.object({
-  vendor_id: zod.coerce.number().min(1, { message: t('shop.vendorRequired') }),
+  vendor_id: zod.preprocess((value) => {
+    if (value === '' || value === null || value === undefined) return undefined;
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return undefined;
+    return n;
+  }, zod.number().int().positive().optional()),
+  owner_name: zod.string().optional().default(''),
+  owner_phone: zod
+    .string()
+    .optional()
+    .default('')
+    .refine((v) => !v?.trim() || isValidShopMobile(v), { message: t('shop.invalidMobileFormat') }),
+  commercial_register: zod.string().optional().default(''),
+  contract_date: zod
+    .string()
+    .optional()
+    .default('')
+    .refine((v) => {
+      const trimmed = (v ?? '').trim();
+      return trimmed === '' || /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
+    }, { message: t('shop.contractDateInvalid') }),
+  contract_number: zod.string().optional().default(''),
+  contract_duration_months: zod
+    .string()
+    .optional()
+    .default('')
+    .refine((v) => {
+      const trimmed = (v ?? '').trim();
+      if (!trimmed) return true;
+      return /^\d+$/.test(trimmed) && Number(trimmed) >= 1;
+    }, { message: t('shop.contractDurationMin') }),
   logo: zod
     .instanceof(File)
     .nullable()
@@ -68,7 +98,7 @@ export const ShopSchema = zod.object({
       if (file === null || file === undefined) return true;
       return ACCEPTED_IMAGE_TYPES.includes(file.type);
     }, t('shop.logoFormat')),
-  name: bilingualSchema(t('shop.nameArRequired'), t('shop.nameEnRequired')),
+  name: optionalBilingualSchema(),
   description: bilingualSchema(t('shop.descriptionArRequired'), t('shop.descriptionEnRequired')),
   address: optionalBilingualSchema(),
   lat: zod.preprocess(

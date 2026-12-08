@@ -65,7 +65,7 @@ export const categoryAttributeColumns = (
           height={16}
         />
         <span className="text-sm text-muted-foreground truncate">
-          {row.original.category}
+          {formatTranslated(row.original.category)}
         </span>
       </div>
     ),
