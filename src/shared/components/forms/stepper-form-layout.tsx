@@ -1,8 +1,8 @@
 import type { UseFormReturn } from 'react-hook-form';
 import type { ReactNode, BaseSyntheticEvent } from 'react';
 
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useEffect, useRef, useState } from 'react';
 import { Iconify } from '@/shared/components/iconify';
 
 import { Box, Button, Typography } from 'src/shared/ui';
@@ -104,16 +104,48 @@ export function StepperFormLayout<T extends Record<string, any>>({
   const isLastStep = activeStep === steps.length - 1;
   const isFirstStep = activeStep === 0;
 
-  const handleNext = async () => {
-    if (activeStep >= steps.length - 1) return;
+  // The step that has already been painted. Clicking «التالي» on the step before
+  // settings replaces that button with type="submit" in the same click, which
+  // submits the form before the user can edit settings. This ref stays on the
+  // previous step until after that click, so the accidental submit is ignored.
+  const committedStepRef = useRef(activeStep);
+  useEffect(() => {
+    committedStepRef.current = activeStep;
+  }, [activeStep]);
 
-    const fields = stepValidationFields?.[activeStep];
-    if (fields?.length) {
-      const ok = await methods.trigger(fields as any);
-      if (!ok) return;
+  // A double-click on «التالي» lands the second click on «إنشاء» as soon as
+  // settings appears. Keep creation disabled until that click has passed.
+  const [submitArmed, setSubmitArmed] = useState(false);
+  useEffect(() => {
+    if (activeStep !== steps.length - 1) {
+      setSubmitArmed(false);
+      return () => {
+        /* creation stays disarmed off the last step */
+      };
     }
+    const id = window.setTimeout(() => setSubmitArmed(true), 600);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [activeStep, steps.length]);
 
-    setActiveStep((prev) => prev + 1);
+  const advancingRef = useRef(false);
+
+  const handleNext = async () => {
+    if (advancingRef.current || activeStep >= steps.length - 1) return;
+
+    advancingRef.current = true;
+    try {
+      const fields = stepValidationFields?.[activeStep];
+      if (fields?.length) {
+        const ok = await methods.trigger(fields as any);
+        if (!ok) return;
+      }
+
+      setActiveStep((prev) => Math.min(prev + 1, steps.length - 1));
+    } finally {
+      advancingRef.current = false;
+    }
   };
 
   const handleBack = () => {
@@ -126,6 +158,19 @@ export function StepperFormLayout<T extends Record<string, any>>({
     if (stepIndex <= activeStep) {
       setActiveStep(stepIndex);
     }
+  };
+
+  const handleFormSubmit = (event?: BaseSyntheticEvent) => {
+    const arrivedDuringThisClick = activeStep !== committedStepRef.current;
+    if (arrivedDuringThisClick || !isLastStep || !submitArmed) {
+      event?.preventDefault();
+      if (!isLastStep) {
+        void handleNext();
+      }
+      return;
+    }
+
+    void onSubmit(event);
   };
 
   return (
@@ -266,7 +311,7 @@ export function StepperFormLayout<T extends Record<string, any>>({
           </Box>
         )}
 
-        <Form methods={methods} onSubmit={onSubmit}>
+        <Form methods={methods} onSubmit={handleFormSubmit}>
           {beforeStepper ? (
             <Box className="mb-6 sm:mb-8">{beforeStepper}</Box>
           ) : null}
@@ -451,6 +496,7 @@ export function StepperFormLayout<T extends Record<string, any>>({
 
                   {!isLastStep ? (
                     <Button
+                      key="stepper-next"
                       type="button"
                       onClick={() => void handleNext()}
                       disabled={isSubmitting || isLoading}
@@ -460,8 +506,9 @@ export function StepperFormLayout<T extends Record<string, any>>({
                     </Button>
                   ) : (
                     <Button
+                      key="stepper-submit"
                       type="submit"
-                      disabled={isSubmitting || isLoading}
+                      disabled={isSubmitting || isLoading || !submitArmed}
                       className="min-w-[140px] bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm hover:shadow-md transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isSubmitting ? (

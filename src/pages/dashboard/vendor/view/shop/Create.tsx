@@ -579,7 +579,7 @@ export default function CreatePage() {
               />
             </Box>
             <Typography variant="subtitle2" className="font-semibold text-foreground truncate">
-              {t(`form.weekday_${day}`)}
+              {t(`weekdays.${day}`)}
             </Typography>
           </Box>
           <Controller
@@ -664,9 +664,6 @@ export default function CreatePage() {
             {t('form.restaurantCategoriesSection')}
           </Typography>
         </Box>
-        <Typography variant="caption" className="text-muted-foreground mb-3 block">
-          {t('form.restaurantCategoriesHelper')}
-        </Typography>
         <Controller
           name="category_ids"
           control={control}
@@ -707,21 +704,12 @@ export default function CreatePage() {
                   />
                 </Box>
 <Typography variant="subtitle2" className="font-semibold text-foreground">
-                {isRestaurantMode ? t('form.restaurantVendorNameAr') : t('form.storeNameAr')}
+                {isRestaurantMode ? t('form.restaurantVendorNameAr') : t('form.nameAr')}
                 </Typography>
               </Box>
               <RHFTextField
                 name="name.ar"
-                placeholder={
-                  isRestaurantMode
-                    ? t('form.restaurantVendorNameArPlaceholder')
-                    : t('form.storeNameAr')
-                }
-                helperText={
-                  isRestaurantMode
-                    ? t('form.restaurantVendorNameArHelper')
-                    : t('form.shopStoreNameHint')
-                }
+                placeholder={isRestaurantMode ? t('form.restaurantVendorNameAr') : t('form.nameAr')}
                 className="transition-all duration-200"
               />
             </Box>
@@ -737,21 +725,12 @@ export default function CreatePage() {
                   />
                 </Box>
 <Typography variant="subtitle2" className="font-semibold text-foreground">
-                {isRestaurantMode ? t('form.restaurantVendorNameEn') : t('form.storeNameEn')}
+                {isRestaurantMode ? t('form.restaurantVendorNameEn') : t('form.nameEn')}
                 </Typography>
               </Box>
               <RHFTextField
                 name="name.en"
-                placeholder={
-                  isRestaurantMode
-                    ? t('form.restaurantVendorNameEnPlaceholder')
-                    : t('form.storeNameEn')
-                }
-                helperText={
-                  isRestaurantMode
-                    ? t('form.restaurantVendorNameEnHelper')
-                    : t('form.shopStoreNameHint')
-                }
+                placeholder={isRestaurantMode ? t('form.restaurantVendorNameEn') : t('form.nameEn')}
                 className="transition-all duration-200"
               />
             </Box>
@@ -787,7 +766,7 @@ export default function CreatePage() {
                 </Box>
                 <RHFTextField
                   name="owner_phone"
-                  placeholder={t('form.ownerPhonePlaceholder')}
+                  placeholder={t('form.vendorOwnerPhoneField')}
                 />
               </Box>
               <Box className="group">
@@ -801,7 +780,7 @@ export default function CreatePage() {
                 </Box>
                 <RHFTextField
                   name="commercial_register"
-                  placeholder={t('form.commercialRegisterPlaceholder')}
+                  placeholder={t('form.vendorCommercialRegisterField')}
                 />
               </Box>
             </Box>
@@ -823,7 +802,7 @@ export default function CreatePage() {
                 </Box>
                 <RHFTextField
                   name="contract_number"
-                  placeholder={t('form.contractNumberPlaceholder')}
+                  placeholder={t('form.vendorContractNumberField')}
                 />
               </Box>
               <Box className="group">
@@ -849,7 +828,7 @@ export default function CreatePage() {
                 <RHFTextField
                   name="contract_duration_months"
                   type="number"
-                  placeholder={t('form.contractDurationPlaceholder')}
+                  placeholder={t('form.vendorContractDurationMonthsField')}
                 />
               </Box>
             </Box>
@@ -873,8 +852,7 @@ export default function CreatePage() {
               </Box>
               <RHFTextField
                 name="description.ar"
-                placeholder={t('form.storeDescAr')}
-                helperText={t('form.shopDescArHelper')}
+                placeholder={t('form.descriptionAr')}
                 className="transition-all duration-200"
               />
             </Box>
@@ -895,8 +873,7 @@ export default function CreatePage() {
               </Box>
               <RHFTextField
                 name="description.en"
-                placeholder={t('form.storeDescEn')}
-                helperText={t('form.shopDescEnHelper')}
+                placeholder={t('form.descriptionEn')}
                 className="transition-all duration-200"
               />
             </Box>
@@ -931,10 +908,7 @@ export default function CreatePage() {
                       onChange(file || null);
                     }}
                     error={!!error}
-                    helperText={
-                      error?.message ||
-                      (isEditMode ? t('form.shopLogoHelperEdit') : t('form.shopLogoHelperCreate'))
-                    }
+                    helperText={error?.message}
                     fullWidth
                     className="transition-all duration-200"
                   />
@@ -967,10 +941,7 @@ export default function CreatePage() {
                 {t('form.shopBadgesSection')}
               </Typography>
             </Box>
-            <RHFBadgeSelector
-              name="badges"
-              helperText={t('form.badgesHelperShop')}
-            />
+            <RHFBadgeSelector name="badges" />
           </Box>
           </Box>
         </ShopStepCanvas>
@@ -1005,8 +976,7 @@ export default function CreatePage() {
                   </Box>
                   <RHFTextField
                     name="address.ar"
-                    placeholder={t('form.addressPlaceholderAr')}
-                    helperText={t('form.shopAddressArHelper')}
+                    placeholder={t('form.addressAr')}
                     className="transition-all duration-200"
                   />
                 </Box>
@@ -1027,8 +997,7 @@ export default function CreatePage() {
                   </Box>
                   <RHFTextField
                     name="address.en"
-                    placeholder={t('form.addressPlaceholderEn')}
-                    helperText={t('form.shopAddressEnHelper')}
+                    placeholder={t('form.addressEn')}
                     className="transition-all duration-200"
                   />
                 </Box>
@@ -1044,9 +1013,6 @@ export default function CreatePage() {
                 <Box>
                   <Typography variant="subtitle2" className="font-semibold text-foreground">
                     {t('form.shopLocationOnMap')}
-                  </Typography>
-                  <Typography variant="caption" className="text-muted-foreground">
-                    {t('form.shopMapClickHelper')}
                   </Typography>
                 </Box>
               </Box>
@@ -1113,7 +1079,6 @@ export default function CreatePage() {
                 name="phone"
                 autoComplete="tel"
                 placeholder={t('form.phonePlaceholder')}
-                helperText={t('form.shopPhoneHelper')}
                 className="transition-all duration-200"
               />
             </Box>
@@ -1135,7 +1100,6 @@ export default function CreatePage() {
                 name="mobile"
                 autoComplete="tel"
                 placeholder={t('form.mobilePlaceholder')}
-                helperText={t('form.shopMobileHelper')}
                 className="transition-all duration-200"
               />
             </Box>
@@ -1157,7 +1121,6 @@ export default function CreatePage() {
                 name="email"
                 type="email"
                 placeholder={t('form.emailPlaceholder')}
-                helperText={t('form.shopEmailHelper')}
                 className="transition-all duration-200"
               />
             </Box>
@@ -1234,38 +1197,30 @@ export default function CreatePage() {
               </Box>
             ) : showDeliveryLimits ? (
               <Box className="md:col-span-2 space-y-4 rounded-xl border border-border/60 bg-card/30 p-4">
-                <Box>
-                  <Typography variant="subtitle2" className="font-semibold text-foreground">
-                    {t('form.shopDeliveryLimitsSection')}
-                  </Typography>
-                  <Typography variant="caption" className="mt-1 block text-muted-foreground">
-                    {t('form.shopDeliveryLimitsHint')}
-                  </Typography>
-                </Box>
+                <Typography variant="subtitle2" className="font-semibold text-foreground">
+                  {t('form.shopDeliveryLimitsSection')}
+                </Typography>
                 <Box className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   <RHFTextField
                     name="min_order_amount"
                     type="text"
                     inputMode="decimal"
                     label={t('form.shopMinOrderAmount')}
-                    placeholder={t('form.shopMinOrderAmountPlaceholder')}
-                    helperText={t('form.shopMinOrderAmountHelper')}
+                    placeholder={t('form.shopMinOrderAmount')}
                   />
                   <RHFTextField
                     name="delivery_min_hours"
                     type="text"
                     inputMode="decimal"
                     label={t('form.shopDeliveryMinHours')}
-                    placeholder={t('form.shopDeliveryHoursPlaceholder')}
-                    helperText={t('form.shopDeliveryHoursHelper')}
+                    placeholder={t('form.shopDeliveryMinHours')}
                   />
                   <RHFTextField
                     name="delivery_max_hours"
                     type="text"
                     inputMode="decimal"
                     label={t('form.shopDeliveryMaxHours')}
-                    placeholder={t('form.shopDeliveryHoursPlaceholder')}
-                    helperText={t('form.shopDeliveryMaxHelper')}
+                    placeholder={t('form.shopDeliveryMaxHours')}
                   />
                 </Box>
               </Box>
@@ -1371,7 +1326,6 @@ export default function CreatePage() {
                 queryKey={['areas', 'infinite', 'shop-form']}
                 fetcher={areaFetcherForShop}
                 placeholder={t('form.selectArea')}
-                helperText={t('form.selectAreaHelper')}
                 initialLabel={areaSelectLabel}
               />
             </Box>
@@ -1397,9 +1351,6 @@ export default function CreatePage() {
                   const selectedIds = new Set((field.value ?? []).map((service) => service.id));
                   return (
                     <div className="w-full">
-                      <Typography variant="caption" className="text-muted-foreground mb-2 block">
-                        {t('form.shopServicesHelper')}
-                      </Typography>
                       {isLoadingServices ? (
                         <Typography variant="body2" className="text-muted-foreground">
                           {t('loading')}
@@ -1461,56 +1412,41 @@ export default function CreatePage() {
             <Controller
               name="category_ids"
               control={control}
-              render={({ field, fieldState: { error } }) => {
-                const selectedIds = new Set(field.value ?? []);
-                return (
-                  <div className="w-full">
-                    <Typography variant="caption" className="text-muted-foreground mb-2 block">
-                      {t('form.shopCategoriesHelper')}
+              render={({ field, fieldState: { error } }) => (
+                <div className="w-full">
+                  {isLoadingCategories ? (
+                    <Typography variant="body2" className="text-muted-foreground">
+                      {t('loading')}
                     </Typography>
-                    {isLoadingCategories ? (
+                  ) : categoryOptions.length === 0 ? (
+                    <Box className="rounded-lg border border-dashed border-border/70 bg-card/30 px-4 py-3">
                       <Typography variant="body2" className="text-muted-foreground">
-                        {t('loading')}
+                        {t('form.shopCategoriesEmpty')}
                       </Typography>
-                    ) : categoryOptions.length === 0 ? (
-                      <Box className="rounded-lg border border-dashed border-border/70 bg-card/30 px-4 py-3">
-                        <Typography variant="body2" className="text-muted-foreground">
-                          {t('form.shopCategoriesEmpty')}
-                        </Typography>
-                      </Box>
-                    ) : (
-                      <Box className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {categoryOptions.map((option) => (
-                          <Box
-                            key={option.value}
-                            className="rounded-lg border border-border/60 bg-card/30 px-3 py-2"
-                          >
-                            <Checkbox
-                              checked={selectedIds.has(option.value)}
-                              onChange={(event) => {
-                                const next = new Set(selectedIds);
-                                if (event.target.checked) next.add(option.value);
-                                else next.delete(option.value);
-                                field.onChange([...next]);
-                              }}
-                              label={
-                                <span className="text-sm font-medium text-foreground">
-                                  {option.label}
-                                </span>
-                              }
-                            />
-                          </Box>
-                        ))}
-                      </Box>
-                    )}
-                    {error?.message && (
-                      <Typography variant="caption" className="text-destructive mt-1 block">
-                        {error.message}
-                      </Typography>
-                    )}
-                  </div>
-                );
-              }}
+                    </Box>
+                  ) : (
+                    <MultiSelect
+                      options={categoryOptions}
+                      value={field.value ?? []}
+                      onChange={(ids) =>
+                        field.onChange(
+                          ids
+                            .map(Number)
+                            .filter((categoryId) => Number.isFinite(categoryId) && categoryId > 0)
+                        )
+                      }
+                      placeholder={t('select')}
+                      isSearchable
+                      error={!!error}
+                    />
+                  )}
+                  {error?.message && (
+                    <Typography variant="caption" className="text-destructive mt-1 block">
+                      {error.message}
+                    </Typography>
+                  )}
+                </div>
+              )}
             />
           </Box>
           ) : null}
